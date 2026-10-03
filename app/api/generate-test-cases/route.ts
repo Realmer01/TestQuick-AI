@@ -6,6 +6,10 @@ import { db } from "@/db";
 import { cookies } from "next/headers";
 import { TestCasesTable, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getCurrentDbUser } from "@/lib/auth";
+
+// Reads up to 25 GitHub files and calls Gemini — can exceed Vercel's default timeout
+export const maxDuration = 300;
 
 const ai = new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY!,
@@ -150,27 +154,27 @@ export async function POST(req: NextRequest) {
         const githubToken = cookiesStore.get('gh_token')?.value;
 
         const {
-            userId,
             repoId,
             owner,
             repo,
             branch = "main",
         } = body;
 
-        if (!userId || !owner || !repo || !githubToken) {
+        if (!owner || !repo || !githubToken) {
             return NextResponse.json(
                 {
-                    error: "userId, owner, repo and githubToken are required",
+                    error: "owner, repo and githubToken are required",
                 },
                 { status: 400 }
             );
         }
 
         // Check user credits
-        const [user] = await db.select().from(users).where(eq(users.id, Number(userId)));
+        const user = await getCurrentDbUser();
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
         }
+        const userId = user.id;
         if (user.credits < 200) {
             return NextResponse.json(
                 { error: "Insufficient credits to generate test cases. Required: 200 credits." },
@@ -339,7 +343,7 @@ Important rules:
             .insert(TestCasesTable)
             .values(
                 testCases.map((testCase: any) => ({
-                    userId,
+                    userId: String(userId),
                     repoId,
                     repoName: repo,
                     repoOwner: owner,
@@ -361,7 +365,7 @@ Important rules:
 
         // 6. Deduct 200 credits
         const newCredits = user.credits - 200;
-        await db.update(users).set({ credits: newCredits }).where(eq(users.id, Number(userId)));
+        await db.update(users).set({ credits: newCredits }).where(eq(users.id, userId));
 
         return NextResponse.json({
             success: true,

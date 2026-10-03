@@ -13,7 +13,6 @@ import axios from 'axios'
 import { UserDetailContext } from '@/context/UserDetailContext'
 import TestCaseList from './TestCaseList'
 import RepoSettings from './RepoSettings'
-import test from 'node:test'
 type props = {
     repoList: UserRepo[],
     setReload: () => void;
@@ -60,7 +59,6 @@ function UserRepoList({ repoList, setReload }: props) {
         try {
             // Implement the logic to call the API route to generate test cases for the selected repository
             const result = await axios.post('/api/generate-test-cases', {
-                userId: userDetail?.id,
                 repoId: repo?.repoId,
                 owner: repo.owner,
                 repo: repo.name,

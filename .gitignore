@@ -44,3 +44,6 @@ next-env.d.ts
 /preparation
 prep_prompt.md
 
+# local demo target app (not part of the product)
+/demo-app
+

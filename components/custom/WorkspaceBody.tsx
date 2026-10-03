@@ -32,7 +32,7 @@ function WorkspaceBody() {
 
     const { userDetail } = useContext(UserDetailContext);
     const router = useRouter()
-    const [token, setToken] = useState('');
+    const [githubConnected, setGithubConnected] = useState(false);
     const [userRepoList, setUserRepoList] = useState<UserRepo[]>([]);
     const [loading, setLoading] = useState(true);
     useEffect(() => {
@@ -46,8 +46,7 @@ function WorkspaceBody() {
 
     const GetGithubUserToken = async () => {
         const result = await axios.get('/api/github/token');
-        console.log(result.data.token)
-        setToken(result.data.token);
+        setGithubConnected(!!result.data.connected);
     }
 
     const OnAddRepo = async () => {
@@ -56,7 +55,7 @@ function WorkspaceBody() {
 
     const GetUserAddedRepoList = async () => {
         setLoading(true);
-        const result = await axios.get('/api/user-repo?userId=' + userDetail?.id);
+        const result = await axios.get('/api/user-repo');
         console.log(result.data);
         setUserRepoList(result.data);
         setLoading(false);
@@ -78,7 +77,7 @@ function WorkspaceBody() {
                 </div>
                 <div>
 
-                    {!token ? <Button onClick={OnAddRepo}>Setup</Button>
+                    {!githubConnected ?<Button onClick={OnAddRepo}>Setup</Button>
                         : <RepoDialog setRefreshPage={(refresh: boolean) => GetUserAddedRepoList()} />}
                 </div>
             </Card>

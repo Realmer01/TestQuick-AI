@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
     Dialog,
     DialogClose,
@@ -12,7 +12,6 @@ import {
 import { Button } from '../ui/button'
 import axios from 'axios';
 import { Input } from '../ui/input';
-import { UserDetailContext } from '@/context/UserDetailContext';
 
 export type Repo = {
     id: number;
@@ -32,7 +31,6 @@ function RepoDialog({ setRefreshPage }: { setRefreshPage: (refresh: boolean) => 
     const [repoList, setRepoList] = useState<Repo[]>([]);
     const [selectedRepo, setSelectedRepo] = useState<Repo | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const { userDetail } = useContext(UserDetailContext);
     const [isOpen, setIsOpen] = useState(false);
     useEffect(() => {
         GetRepoList();
@@ -62,7 +60,6 @@ function RepoDialog({ setRefreshPage }: { setRefreshPage: (refresh: boolean) => 
             private_: selectedRepo.private_,
             html_url: selectedRepo.html_url,
             description: selectedRepo.description,
-            userId: userDetail?.id,
             owner: selectedRepo.owner,
             updatedAt: selectedRepo.updated_at,
             language: selectedRepo.language,

@@ -2,10 +2,44 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { db } from "@/db";
 import { TestCasesTable, repositories, users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { Browserbase } from "@browserbasehq/sdk";
+import { getCurrentDbUser } from "@/lib/auth";
 import { chromium } from "playwright-core";
+
+// Gemini + Browserbase session + script settle waits can run well past Vercel's default timeout
+export const maxDuration = 300;
+
+// Browserbase runs in the cloud, so it can never reach these hosts
+const PRIVATE_HOST = /^(localhost|127\.|0\.0\.0\.0$|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i;
+
+// The AI-generated script runs on our server. These globals are shadowed with
+// undefined when it runs, and scripts referencing escape hatches are rejected.
+// This is a mitigation, not a true sandbox.
+const SHADOWED_GLOBALS = ["process", "require", "module", "global", "globalThis", "fetch", "Buffer"];
+const BLOCKED_SCRIPT_PATTERN = /\b(process|require|globalThis|Buffer|eval|Function|constructor|child_process)\b|\bimport\s*\(/;
+
+const SECRET_ENV_KEYS = [
+    "GEMINI_API_KEY",
+    "BROWSERBASE_API_KEY",
+    "DATABASE_URL",
+    "CLERK_SECRET_KEY",
+    "GITHUB_CLIENT_SECRET",
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+];
+
+function redactSecrets(text: string) {
+    let result = text;
+    for (const key of SECRET_ENV_KEYS) {
+        const value = process.env[key];
+        if (value && value.length >= 8) {
+            result = result.split(value).join("[REDACTED]");
+        }
+    }
+    return result;
+}
 
 const ai = new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY!,
@@ -68,6 +102,27 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        let targetUrl: URL;
+        try {
+            targetUrl = new URL(baseUrl);
+        } catch {
+            return NextResponse.json(
+                { error: "baseUrl must be a full URL, e.g. https://your-app.vercel.app" },
+                { status: 400 }
+            );
+        }
+        if (!["http:", "https:"].includes(targetUrl.protocol)) {
+            return NextResponse.json({ error: "baseUrl must use http or https" }, { status: 400 });
+        }
+        if (PRIVATE_HOST.test(targetUrl.hostname)) {
+            return NextResponse.json(
+                {
+                    error: "Browserbase runs in the cloud and can't reach localhost or private network addresses. Use your deployed URL, or expose your local app with a tunnel such as ngrok.",
+                },
+                { status: 400 }
+            );
+        }
+
         // 1. Fetch test case from DB
         const [testCase] = await db
             .select()
@@ -78,10 +133,13 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Test case not found" }, { status: 404 });
         }
 
-        // Fetch user and check credits
-        const [user] = await db.select().from(users).where(eq(users.id, Number(testCase.userId)));
+        // Fetch signed-in user, make sure they own this test case, and check credits
+        const user = await getCurrentDbUser();
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
+        if (testCase.userId !== String(user.id)) {
+            return NextResponse.json({ error: "Test case not found" }, { status: 404 });
         }
         if (user.credits < 100) {
             return NextResponse.json(
@@ -96,14 +154,20 @@ export async function POST(req: NextRequest) {
             const [r] = await db
                 .select()
                 .from(repositories)
-                .where(eq(repositories.repoId, parseInt(testCase.repoId)));
+                .where(and(
+                    eq(repositories.repoId, parseInt(testCase.repoId)),
+                    eq(repositories.userId, user.id)
+                ));
             repoRecord = r;
         }
         if (!repoRecord) {
             const [r] = await db
                 .select()
                 .from(repositories)
-                .where(eq(repositories.fullName, `${testCase.repoOwner}/${testCase.repoName}`));
+                .where(and(
+                    eq(repositories.fullName, `${testCase.repoOwner}/${testCase.repoName}`),
+                    eq(repositories.userId, user.id)
+                ));
             repoRecord = r;
         }
 
@@ -222,6 +286,7 @@ Rules for your code:
 9. DO NOT wrap the code in markdown code blocks like \`\`\`javascript or \`\`\`.
 10. DO NOT include any explanation.
 11. Just return the executable code.
+12. NEVER reference process, require, globalThis, Buffer, eval, Function, constructor or dynamic import() — scripts using them are rejected.
 `;
 
             const response = await ai.models.generateContent({
@@ -267,22 +332,29 @@ Rules for your code:
         }
 
         const logs: string[] = [];
+        const pushLog = (line: string) => logs.push(redactSecrets(line));
         const customConsole = {
-            log: (...args: any[]) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
-            error: (...args: any[]) => logs.push(`[ERROR] ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
-            warn: (...args: any[]) => logs.push(`[WARN] ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '))
+            log: (...args: any[]) => pushLog(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
+            error: (...args: any[]) => pushLog(`[ERROR] ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
+            warn: (...args: any[]) => pushLog(`[WARN] ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '))
         };
 
         let session: any = null;
         let browser: any = null;
 
         try {
+            if (BLOCKED_SCRIPT_PATTERN.test(scriptText!)) {
+                throw new Error(
+                    "Generated script references blocked APIs (process, require, eval, constructor...). Regenerate the script and try again."
+                );
+            }
+
             // 4. Create Browserbase Session
             session = await bb.sessions.create({
                 projectId: process.env.BROWSERBASE_PROJECT_ID!,
             });
 
-            logs.push(`[SYSTEM] Browserbase session created successfully with ID: ${session.id}`);
+            pushLog(`[SYSTEM] Browserbase session created successfully with ID: ${session.id}`);
 
             browser = await chromium.connectOverCDP(session.connectUrl);
             const context = browser.contexts()[0];
@@ -296,14 +368,14 @@ Rules for your code:
 
             // 6. Listen to Browser Console Events
             page.on("console", (msg: any) => {
-                logs.push(`[BROWSER] [${msg.type().toUpperCase()}] ${msg.text()}`);
+                pushLog(`[BROWSER] [${msg.type().toUpperCase()}] ${msg.text()}`);
             });
 
-            logs.push(`[SYSTEM] Connected to Browserbase cloud browser, executing script...`);
+            pushLog(`[SYSTEM] Connected to Browserbase cloud browser, executing script...`);
 
             // 7. Compile and run script
             const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor;
-            const runFn = new AsyncFunction("page", "assert", "console", scriptText);
+            const runFn = new AsyncFunction("page", "assert", "console", ...SHADOWED_GLOBALS, scriptText);
 
             // Mock assertion helper for runtime container if script assumes assert is global
             const assertHelper = (condition: boolean, message?: string) => {
@@ -314,7 +386,7 @@ Rules for your code:
 
             await runFn(page, assertHelper, customConsole);
 
-            logs.push(`[SYSTEM] Script execution completed successfully without errors.`);
+            pushLog(`[SYSTEM] Script execution completed successfully without errors.`);
 
             // 8. Clean up session and browser
             await page.close().catch(() => { });
@@ -347,7 +419,7 @@ Rules for your code:
             });
         } catch (execError: any) {
             console.error("Script execution error:", execError);
-            logs.push(`[SYSTEM ERROR] Script execution failed: ${execError.message || String(execError)}`);
+            pushLog(`[SYSTEM ERROR] Script execution failed: ${execError.message || String(execError)}`);
 
             // Clean up session and browser if still active
             if (browser) {
@@ -373,7 +445,7 @@ Rules for your code:
             return NextResponse.json({
                 success: false,
                 status: "failed",
-                error: execError.message || String(execError),
+                error: redactSecrets(execError.message || String(execError)),
                 sessionId: session?.id,
                 sessionUrl: session ? `https://www.browserbase.com/sessions/${session.id}` : null,
                 logs,
