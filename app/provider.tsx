@@ -21,8 +21,6 @@ function Provider({
 
     const CreateNewUser = async () => {
         const result = await axios.post('/api/users', {});
-
-        console.log("Result", result);
         setUserDetail(result.data?.user);
 
     }

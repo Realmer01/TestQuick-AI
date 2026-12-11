@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { TestCase } from './UserRepoList'
 import { Checkbox } from '../ui/checkbox'
 import { Badge } from '../ui/badge'
@@ -19,6 +19,16 @@ function TestCaseList({ testCases, onReload, repository, onGenerateMore, generat
     const [selectedTestCases, setSelectedTestCases] = useState<TestCase[]>([]);
 
     const [isModelOpen, setIsModelOpen] = useState(false);
+
+    // The list refreshes in place after runs/edits — keep the selection pointing at the
+    // fresh objects (latest status/script) and drop tests that no longer exist
+    useEffect(() => {
+        setSelectedTestCases((prev) =>
+            prev
+                .map((selected) => testCases.find((testCase) => testCase.id === selected.id))
+                .filter((testCase): testCase is TestCase => Boolean(testCase))
+        );
+    }, [testCases]);
     const handleSelectedTestCase = (checked: boolean | string, testCase: TestCase) => {
 
         if (checked) {

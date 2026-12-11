@@ -1,19 +1,16 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 
 import { db } from "@/db";
 import { TestCasesTable, users } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { getCurrentDbUser } from "@/lib/auth";
 import { getGithubToken } from "@/lib/github";
+import { generateWithFallback } from "@/lib/gemini";
 
 // Reads up to 25 GitHub files and calls Gemini — can exceed Vercel's default timeout
 export const maxDuration = 300;
-
-const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY!,
-});
 
 const ALLOWED_EXTENSIONS = [
     ".js",
@@ -286,8 +283,7 @@ Important rules:
 - Return only valid JSON.
 `;
 
-        const response = await ai.models.generateContent({
-            model: "gemini-3.1-flash-lite",
+        const { response } = await generateWithFallback({
             contents: prompt,
             config: {
                 responseMimeType: "application/json",

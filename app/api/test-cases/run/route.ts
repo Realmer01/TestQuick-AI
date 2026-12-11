@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import { db } from "@/db";
 import { TestCasesTable, repositories, users } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { Browserbase } from "@browserbasehq/sdk";
 import { getCurrentDbUser } from "@/lib/auth";
 import { getGithubToken } from "@/lib/github";
+import { generateWithFallback } from "@/lib/gemini";
 import { PRIVATE_HOST } from "@/lib/target-url";
 import { chromium } from "playwright-core";
 
@@ -73,10 +73,6 @@ function redactSecrets(text: string) {
     }
     return result;
 }
-
-const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY!,
-});
 
 const bb = new Browserbase({
     apiKey: process.env.BROWSERBASE_API_KEY!,
@@ -207,6 +203,7 @@ export async function POST(req: NextRequest) {
         let scriptText = testCase.browserbaseScript;
         const forceRegenerate = mode === "generate" || !scriptText;
         let creditDeduction = 70; // Default flat rate for execution
+        let scriptModel: string | null = null; // Gemini model that wrote the script (when regenerated)
 
         // 2. Generate script using Gemini if forced, or if no script is cached
         if (forceRegenerate) {
@@ -335,10 +332,10 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
 12. NEVER reference process, require, globalThis, Buffer, eval, Function, constructor or dynamic import() — scripts using them are rejected.
 `;
 
-            const response = await ai.models.generateContent({
-                model: "gemini-3.1-flash-lite",
+            const { response, model } = await generateWithFallback({
                 contents: prompt,
             });
+            scriptModel = model;
 
             const tokensUsed = response.usageMetadata?.totalTokenCount || 0;
             if (tokensUsed > 0) {
@@ -379,6 +376,7 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
 
         const logs: string[] = [];
         const pushLog = (line: string) => logs.push(redactSecrets(line));
+        if (scriptModel) pushLog(`[SYSTEM] Playwright script written by ${scriptModel}`);
         const customConsole = {
             log: (...args: any[]) => pushLog(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
             error: (...args: any[]) => pushLog(`[ERROR] ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),

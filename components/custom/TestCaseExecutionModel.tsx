@@ -421,15 +421,7 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
                                         <div className="flex-1 p-3 bg-gray-950 font-mono text-[11px] text-gray-300 overflow-y-auto flex flex-col gap-1.5 select-text">
                                             {currentSelectedResult?.logs.map((log, lIdx) => (
                                                 <div key={lIdx} className="leading-relaxed whitespace-pre-wrap">
-                                                    {log.startsWith("[SYSTEM]") ? (
-                                                        <span className="text-blue-400">{log}</span>
-                                                    ) : log.startsWith("[SYSTEM ERROR]") ? (
-                                                        <span className="text-rose-400 font-semibold">{log}</span>
-                                                    ) : log.startsWith("[BROWSER]") ? (
-                                                        <span className="text-purple-400">{log}</span>
-                                                    ) : (
-                                                        <span>{log}</span>
-                                                    )}
+                                                    <span className={logLineClass(log)}>{log}</span>
                                                 </div>
                                             ))}
                                             {currentSelectedResult?.error && (
@@ -462,6 +454,18 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
             </DialogContent>
         </Dialog>
     );
+}
+
+// Colour-code runner log lines by their prefix so hints and failures stand out
+function logLineClass(log: string) {
+    if (log.startsWith("[SYSTEM HINT]")) return "text-amber-300 font-semibold";
+    if (log.startsWith("[SYSTEM ERROR]")) return "text-rose-400 font-semibold";
+    if (log.startsWith("[SYSTEM]")) return "text-blue-400";
+    if (log.startsWith("[NAVIGATION]")) return "text-cyan-400";
+    if (log.startsWith("[BROWSER]")) return "text-purple-400";
+    if (log.startsWith("[ERROR]")) return "text-rose-300";
+    if (log.startsWith("[WARN]")) return "text-amber-400";
+    return "";
 }
 
 function StatusBadge({

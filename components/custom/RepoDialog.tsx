@@ -42,6 +42,7 @@ function RepoDialog({ setRefreshPage, existingRepoIds = [] }: Props) {
     const [isOpen, setIsOpen] = useState(false);
     const [loadingRepos, setLoadingRepos] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     // Load repos the first time the dialog opens, not on every page render
     useEffect(() => {
@@ -50,11 +51,12 @@ function RepoDialog({ setRefreshPage, existingRepoIds = [] }: Props) {
 
     const GetRepoList = async () => {
         setLoadingRepos(true);
+        setError(null);
         try {
             const result = await axios.get('/api/github/repos');
             setRepoList(result.data);
         } catch (error: any) {
-            alert(error.response?.data?.error || "Failed to load GitHub repositories");
+            setError(error.response?.data?.error || "Failed to load GitHub repositories");
         } finally {
             setLoadingRepos(false);
         }
@@ -73,6 +75,7 @@ function RepoDialog({ setRefreshPage, existingRepoIds = [] }: Props) {
         if (!open) {
             setSelectedRepo(null);
             setSearchTerm('');
+            setError(null);
         }
     }
 
@@ -80,6 +83,7 @@ function RepoDialog({ setRefreshPage, existingRepoIds = [] }: Props) {
         if (!selectedRepo) return;
 
         setSaving(true);
+        setError(null);
         try {
             await axios.post('/api/user-repo', {
                 repoId: selectedRepo.id,
@@ -97,7 +101,7 @@ function RepoDialog({ setRefreshPage, existingRepoIds = [] }: Props) {
             handleOpenChange(false);
             setRefreshPage(true);
         } catch (error: any) {
-            alert(error.response?.data?.error || "Failed to add repository");
+            setError(error.response?.data?.error || "Failed to add repository");
         } finally {
             setSaving(false);
         }
@@ -173,6 +177,10 @@ function RepoDialog({ setRefreshPage, existingRepoIds = [] }: Props) {
                             })
                         )}
                     </ul>
+
+                    {error && (
+                        <p role='alert' className='mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700'>{error}</p>
+                    )}
                 </div>
 
                 <DialogFooter className='gap-2'>

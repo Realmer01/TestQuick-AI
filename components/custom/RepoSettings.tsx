@@ -10,7 +10,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from '../ui/button'
-import { Settings2 } from 'lucide-react'
+import { Loader2, Settings2 } from 'lucide-react'
 import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
 import { UserRepo } from './WorkspaceBody'
@@ -21,36 +21,51 @@ type props = {
     repo: UserRepo,
     setReload: () => void;
 }
+
+const initialSettings = (repo: UserRepo) => ({
+    // Don't prefill the old localhost default — it can't be reached from Browserbase
+    targetDomain: isPublicUrl(repo?.targetDomain) ? repo.targetDomain! : '',
+    globalInstruction: repo?.gloablInstruction || ''
+});
+
 function RepoSettings({ repo, setReload }: props) {
 
     const [isOpen, setIsOpen] = useState(false);
-    const [repoSettings, setRepoSettings] = useState({
-        // Don't prefill the old localhost default — it can't be reached from Browserbase
-        targetDomain: isPublicUrl(repo?.targetDomain) ? repo.targetDomain! : '',
-        globalInstruction: repo?.gloablInstruction || ''
-    });
+    const [repoSettings, setRepoSettings] = useState(initialSettings(repo));
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const handleOpenChange = (open: boolean) => {
+        // Start from the saved values each time the dialog opens
+        if (open) {
+            setRepoSettings(initialSettings(repo));
+            setError(null);
+        }
+        setIsOpen(open);
+    }
 
     const handleSaveSettings = async () => {
-        // Implement the logic to save the updated settings to the database
-        // You can make an API call to update the repository settings in the backend
-        console.log('Saved Settings:', repoSettings);
-
-        const result = await axios.post('/api/user-repo/settings', {
-            repoId: repo.repoId,
-            targetDomain: repoSettings.targetDomain,
-            globalInstruction: repoSettings.globalInstruction,
-        });
-
-        console.log(result?.data);
-        setIsOpen(false);
-        setReload();
-
+        setSaving(true);
+        setError(null);
+        try {
+            await axios.post('/api/user-repo/settings', {
+                repoId: repo.repoId,
+                targetDomain: repoSettings.targetDomain.trim(),
+                globalInstruction: repoSettings.globalInstruction,
+            });
+            setIsOpen(false);
+            setReload();
+        } catch (err: any) {
+            setError(err.response?.data?.error || 'Failed to save settings. Please try again.');
+        } finally {
+            setSaving(false);
+        }
     }
 
     return (
-        <Dialog open={isOpen} onOpenChange={(open) => setIsOpen(open)}>
+        <Dialog open={isOpen} onOpenChange={handleOpenChange}>
             <DialogTrigger asChild>
-                <Button> <Settings2 className='h-4 2-4 mr-1' /> Project Config</Button>
+                <Button> <Settings2 className='h-4 w-4 mr-1' /> Project Config</Button>
             </DialogTrigger>
             <DialogContent>
                 <DialogHeader>
@@ -78,12 +93,18 @@ function RepoSettings({ repo, setReload }: props) {
                             placeholder='Instructions' className='mt-1' />
                         <p className='text-xs text-gray-400'>Include any authentication credentials, cookies, setup, or teardown instructions. These are automatically appended to Gemini's prompts.</p>
                     </div>
+                    {error && (
+                        <p role='alert' className='mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700'>{error}</p>
+                    )}
                 </div>
-                <DialogFooter>
-                    <DialogClose>
+                <DialogFooter className='gap-2'>
+                    <DialogClose asChild>
                         <Button variant={'outline'}>Cancel</Button>
                     </DialogClose>
-                    <Button onClick={handleSaveSettings}>Save Config</Button>
+                    <Button onClick={handleSaveSettings} disabled={saving} className='gap-2'>
+                        {saving && <Loader2 className='h-4 w-4 animate-spin' />}
+                        {saving ? 'Saving…' : 'Save Config'}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

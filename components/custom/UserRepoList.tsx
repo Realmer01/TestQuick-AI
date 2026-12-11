@@ -54,8 +54,10 @@ function UserRepoList({ repoList, setReload }: props) {
     const [loading, setLoading] = useState(false);
     const [testCaseLoading, setTestCaseLoading] = useState(false);
     const [testCases, setTestCases] = useState<TestCase[]>([]);
+    const [generateError, setGenerateError] = useState<string | null>(null);
     const handleGenerateTestCases = async (repo: UserRepo) => {
         setLoading(true);
+        setGenerateError(null);
         try {
             // Implement the logic to call the API route to generate test cases for the selected repository
             const result = await axios.post('/api/generate-test-cases', {
@@ -65,43 +67,44 @@ function UserRepoList({ repoList, setReload }: props) {
                 branch: repo.defaultBranch,
             });
 
-            console.log(result.data);
             if (result.data.credits !== undefined) {
                 setUserDetail({ ...userDetail, credits: result.data.credits });
             }
             
-            // Reload test cases after generation
-            GetTestCases(repo.repoId);
+            // Reload test cases after generation (in place, so existing tests stay visible)
+            await GetTestCases(repo.repoId, true);
         } catch (error: any) {
-            console.error(error);
-            alert(error.response?.data?.error || "Failed to generate test cases");
+            setGenerateError(error.response?.data?.error || "Failed to generate test cases. Please try again.");
         } finally {
             setLoading(false);
         }
     }
 
-    const GetTestCases = async (repoId: number) => {
-        // Implement the logic to fetch test cases for the selected repository and display them in a user-friendly format
-        setTestCaseLoading(true);
-        setTestCases([]);
-        const result = await axios.get(`/api/test-cases?repoId=${repoId}`);
-        console.log(result.data);
-        const userTestCases = result.data as TestCase[];
-        const passedTests = userTestCases?.filter(testCase => testCase.status == 'passed').length || 0;
-        const failedTests = userTestCases?.filter(testCase => testCase.status == 'failed').length || 0;
-        const passRate = userTestCases?.length ? Math.round((passedTests / userTestCases.length) * 100) : 0;
+    // silent: refresh in place (after a run, edit or generation) instead of blanking the list
+    const GetTestCases = async (repoId: number, silent = false) => {
+        if (!silent) {
+            setTestCaseLoading(true);
+            setTestCases([]);
+            setGenerateError(null);
+        }
+        try {
+            const result = await axios.get(`/api/test-cases?repoId=${repoId}`);
+            const userTestCases = result.data as TestCase[];
+            const passedTests = userTestCases?.filter(testCase => testCase.status == 'passed').length || 0;
+            const failedTests = userTestCases?.filter(testCase => testCase.status == 'failed').length || 0;
+            const passRate = userTestCases?.length ? Math.round((passedTests / userTestCases.length) * 100) : 0;
 
+            setStatusData({
+                totalTests: result.data.length,
+                passedTests: passedTests,
+                failedTests: failedTests,
+                passRate: passRate
+            })
 
-        setStatusData({
-            totalTests: result.data.length,
-            passedTests: passedTests,
-            failedTests: failedTests,
-            passRate: passRate
-        })
-
-        setTestCases(result.data);
-        setTestCaseLoading(false);
-
+            setTestCases(result.data);
+        } finally {
+            setTestCaseLoading(false);
+        }
     }
 
     return (
@@ -176,8 +179,12 @@ function UserRepoList({ repoList, setReload }: props) {
                                     />
                                 </div>
 
+                                {generateError && (
+                                    <p role='alert' className='rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'>{generateError}</p>
+                                )}
+
                                 {!testCaseLoading && testCases.length > 0
-                                    && <TestCaseList testCases={testCases} onReload={(repoId: number) => GetTestCases(repoId)}
+                                    && <TestCaseList testCases={testCases} onReload={(repoId: number) => GetTestCases(repoId, true)}
                                         repository={repo}
                                         onGenerateMore={() => handleGenerateTestCases(repo)}
                                         generating={loading}
@@ -189,7 +196,7 @@ function UserRepoList({ repoList, setReload }: props) {
                                     testCases?.length == 0 && <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4 border rounded-xl p-4 bg-gray-50'>
                                         <div>
                                             <h3 className='font-medium'>
-                                                {loading ? 'Generating Test Cases...' :
+                                                {loading ? 'Generating test cases — this can take up to a minute…' :
                                                     'Generate AI Test Cases'}</h3>
                                             <p className='text-sm text-gray-500 mt-1'>
                                                 Analyze this repository and generate automated test cases using AI (200 credits).

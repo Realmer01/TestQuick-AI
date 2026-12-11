@@ -72,8 +72,9 @@ function WorkspaceBody() {
         window.location.href = '/api/github';
     }
 
+    // Only the first load shows the skeleton (loading starts true). Later refreshes update
+    // in place, so an expanded repo stays open after saving its settings.
     const GetUserAddedRepoList = async () => {
-        setLoading(true);
         try {
             const result = await axios.get('/api/user-repo');
             setUserRepoList(result.data);
