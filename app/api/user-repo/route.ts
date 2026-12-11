@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { repositories } from "@/db/schema";
 import { getCurrentDbUser } from "@/lib/auth";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -11,6 +11,14 @@ export async function POST(req: NextRequest) {
     }
 
     const { repoId, name, full_name, private_, html_url, description, language, updated_at, default_branch, owner } = await req.json();
+
+    // Don't add the same repo twice for the same user
+    const [existing] = await db.select().from(repositories).where(
+        and(eq(repositories.userId, user.id), eq(repositories.repoId, repoId))
+    );
+    if (existing) {
+        return NextResponse.json({ error: "This repository is already in your workspace" }, { status: 409 });
+    }
 
     //@ts-ignore
     const result = await db.insert(repositories).values({

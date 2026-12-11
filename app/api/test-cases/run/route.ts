@@ -3,9 +3,9 @@ import { GoogleGenAI } from "@google/genai";
 import { db } from "@/db";
 import { TestCasesTable, repositories, users } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { cookies } from "next/headers";
 import { Browserbase } from "@browserbasehq/sdk";
 import { getCurrentDbUser } from "@/lib/auth";
+import { getGithubToken } from "@/lib/github";
 import { chromium } from "playwright-core";
 
 // Gemini + Browserbase session + script settle waits can run well past Vercel's default timeout
@@ -29,6 +29,40 @@ const SECRET_ENV_KEYS = [
     "STRIPE_SECRET_KEY",
     "STRIPE_WEBHOOK_SECRET",
 ];
+
+// A valid 1x1 PNG. Scripts can't build files themselves (Buffer is blocked), so upload
+// and paste tests get a real image through the injected 'fixtures' variable.
+const TEST_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const TEST_FIXTURES = Object.freeze({
+    image: Object.freeze({ name: "test-image.png", mimeType: "image/png", buffer: Buffer.from(TEST_PNG_BASE64, "base64") }),
+    imageBase64: TEST_PNG_BASE64,
+});
+
+const normalizePath = (path: string) => path.replace(/\/+$/, "") || "/";
+
+// When a test fails, explain if the app redirected away from the target route.
+// The cloud browser always starts signed out, so this is usually an auth redirect.
+function getRedirectHint(page: any, baseUrl: string, targetRoute: string | null) {
+    let finalUrl: URL;
+    let expectedPath: string;
+    try {
+        finalUrl = new URL(page.url());
+        expectedPath = normalizePath(new URL(targetRoute || "/", baseUrl).pathname);
+    } catch {
+        return null;
+    }
+
+    const actualPath = normalizePath(finalUrl.pathname);
+    if (actualPath === expectedPath) return null;
+
+    const looksLikeAuth = actualPath === "/" || /sign-?in|log-?in|auth|sso/i.test(actualPath);
+    return {
+        short: `Redirected from ${expectedPath} to ${actualPath}${looksLikeAuth ? " — this route most likely requires sign-in" : ""}`,
+        log: `[SYSTEM HINT] The test targets ${expectedPath} but the browser ended up on ${actualPath}. ` + (looksLikeAuth
+            ? "This route most likely requires a signed-in user, and the cloud browser starts signed out. Add login steps or test credentials in Project Config → Global Test Instructions, or test a public route instead."
+            : "The app redirected away from the target route — check whether it needs specific state or permissions."),
+    };
+}
 
 function redactSecrets(text: string) {
     let result = text;
@@ -177,8 +211,7 @@ export async function POST(req: NextRequest) {
 
         // 2. Generate script using Gemini if forced, or if no script is cached
         if (forceRegenerate) {
-            const cookiesStore = await cookies();
-            const githubToken = cookiesStore.get("gh_token")?.value;
+            const githubToken = await getGithubToken();
 
             if (!githubToken) {
                 return NextResponse.json(
@@ -247,6 +280,14 @@ Write only the JavaScript code that executes within an async function context.
 The following variables are pre-injected into your runtime environment:
 1. 'page': The Playwright Page object.
 2. 'console': The custom console object to output log messages.
+3. 'fixtures': Test files you can use. 'fixtures.image' is a valid PNG ({ name, mimeType, buffer }) and 'fixtures.imageBase64' is the same PNG as a base64 string.
+
+TEST ENVIRONMENT:
+- The browser starts in a fresh, SIGNED-OUT session with no cookies or saved logins.
+- If the target route needs a signed-in user, only log in when the instructions above provide login steps or test credentials. Otherwise, after navigating, check that the page did not redirect away (compare page.url() with the target route) and throw a clear error like 'Redirected to <url> - this route requires sign-in' instead of continuing.
+- File upload: prefer \`await page.locator('input[type="file"]').first().setInputFiles(fixtures.image)\` — it works even when the input is hidden.
+- Paste-to-upload (Ctrl+V): build the file inside the page and dispatch a bubbling paste event on document:
+  \`await page.evaluate((b64) => { const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); const file = new File([bytes], 'test-image.png', { type: 'image/png' }); const dt = new DataTransfer(); dt.items.add(file); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })); }, fixtures.imageBase64);\`
 
 IMPORTANT:
 - Do NOT assume Node.js 'assert' is available.
@@ -255,15 +296,21 @@ IMPORTANT:
 
 function assert(condition, message) {
   if (!condition) {
-    throw new Error(message || 'Assertion failed');
+    throw new Error(mesge || 'Assesartion failed');
   }
 }
 
-Rules for your code:
+Rules for your code:2. Sign in first if needed, then navigate to the target route:
+   - If the GLOBAL or RUNTIME instructions above contain sign-in/login steps, perform them FIRST, exactly as described
+     (open the login page with page.goto('${baseUrl}' + <login path>), fill the fields, submit).
+     Then confirm the login succeeded before continuing, e.g. \`await page.waitForURL(url => !/login|sign-?in/i.test(url.pathname), { timeout: 15000 })\`.
+     If it does not succeed, throw a clear error like 'Login failed - still on <url>'.
+   - Then navigate to the target route using:
+     \`await page.goto('${baseUrl}${testCase.targetRoute || ""}', { waitUntil: 'load', timeout: 15000 })\`
+     followed by a short settle wait: \`await page.waitForTimeout(1000)\`.
+   - Never print passwords or other credentials with console.log.
 1. DO NOT import playwright, browserbase, assert, or any other modules.
-2. Navigate to the target route using: 
-   \`await page.goto('${baseUrl}${testCase.targetRoute || ""}', { waitUntil: 'load', timeout: 15000 })\`
-   followed by a short settle wait: \`await page.waitForTimeout(1000)\`.
+
 3. Carefully analyze the Source File Context provided to find the EXACT forms, inputs, placeholders, buttons, and elements. Look for:
    - Input names, placeholder texts, or labels (e.g. \`page.getByPlaceholder('Enter your name')\` or \`page.locator('input[name="email"]')\`).
    - Button texts (e.g. \`page.getByRole('button', { name: /submit/i })\` or \`page.locator('button:has-text("Submit")')\`).
@@ -341,6 +388,7 @@ Rules for your code:
 
         let session: any = null;
         let browser: any = null;
+        let page: any = null;
 
         try {
             if (BLOCKED_SCRIPT_PATTERN.test(scriptText!)) {
@@ -358,7 +406,7 @@ Rules for your code:
 
             browser = await chromium.connectOverCDP(session.connectUrl);
             const context = browser.contexts()[0];
-            const page = context.pages()[0];
+            page = context.pages()[0];
 
             // Bypass localtunnel and ngrok warning/reminder pages
             await page.setExtraHTTPHeaders({
@@ -371,11 +419,18 @@ Rules for your code:
                 pushLog(`[BROWSER] [${msg.type().toUpperCase()}] ${msg.text()}`);
             });
 
+            // Log every top-level navigation so redirects (e.g. to sign-in) are visible
+            page.on("framenavigated", (frame: any) => {
+                if (frame === page.mainFrame()) {
+                    pushLog(`[NAVIGATION] ${frame.url()}`);
+                }
+            });
+
             pushLog(`[SYSTEM] Connected to Browserbase cloud browser, executing script...`);
 
             // 7. Compile and run script
             const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor;
-            const runFn = new AsyncFunction("page", "assert", "console", ...SHADOWED_GLOBALS, scriptText);
+            const runFn = new AsyncFunction("page", "assert", "console", "fixtures", ...SHADOWED_GLOBALS, scriptText);
 
             // Mock assertion helper for runtime container if script assumes assert is global
             const assertHelper = (condition: boolean, message?: string) => {
@@ -384,7 +439,7 @@ Rules for your code:
                 }
             };
 
-            await runFn(page, assertHelper, customConsole);
+            await runFn(page, assertHelper, customConsole, TEST_FIXTURES);
 
             pushLog(`[SYSTEM] Script execution completed successfully without errors.`);
 
@@ -421,6 +476,10 @@ Rules for your code:
             console.error("Script execution error:", execError);
             pushLog(`[SYSTEM ERROR] Script execution failed: ${execError.message || String(execError)}`);
 
+            // Explain redirects (usually auth) before the page is closed
+            const redirectHint = page ? getRedirectHint(page, baseUrl, testCase.targetRoute) : null;
+            if (redirectHint) pushLog(redirectHint.log);
+
             // Clean up session and browser if still active
             if (browser) {
                 await browser.close().catch(() => { });
@@ -445,7 +504,11 @@ Rules for your code:
             return NextResponse.json({
                 success: false,
                 status: "failed",
-                error: redactSecrets(execError.message || String(execError)),
+                error: redactSecrets(
+                    redirectHint
+                        ? `${redirectHint.short}. ${execError.message || String(execError)}`
+                        : execError.message || String(execError)
+                ),
                 sessionId: session?.id,
                 sessionUrl: session ? `https://www.browserbase.com/sessions/${session.id}` : null,
                 logs,

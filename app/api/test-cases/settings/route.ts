@@ -12,11 +12,18 @@ export async function POST(req: NextRequest) {
 
     const { title, description, targetRoute, expectedResult, testCaseId } = await req.json();
 
+    // Requirements changed: drop the cached script and the old run result so the
+    // next run regenerates against the new definition instead of replaying stale code
     const result = await db.update(TestCasesTable).set({
         title,
         description,
         targetRoute,
-        expectedResult
+        expectedResult,
+        browserbaseScript: null,
+        status: "generated",
+        logs: [],
+        sessionId: null,
+        sessionUrl: null,
     }).where(and(
         eq(TestCasesTable.id, testCaseId),
         eq(TestCasesTable.userId, String(user.id))

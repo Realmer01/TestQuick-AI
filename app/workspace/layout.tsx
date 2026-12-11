@@ -5,10 +5,10 @@ function WorkspaceLayout({ children }: {
     children: React.ReactNode;
 }) {
     return (
-        <div className='mx-auto'>
+        <div className='min-h-screen bg-[#fafaff]'>
             <WorkspaceHeader />
-            {children}</div>
-
+            {children}
+        </div>
     )
 }
 

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { UserButton, useUser } from "@clerk/nextjs";
 import { useState, useEffect, useRef, ReactNode, FC } from "react";
 
 // ─── Design Tokens ───────────────────────────────────────────────
@@ -44,23 +45,6 @@ function useScrollY(): number {
     return () => window.removeEventListener("scroll", fn);
   }, []);
   return y;
-}
-
-function useCounter(target: number, active: boolean): number {
-  const [val, setVal] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const dur = 1600, fps = 60, steps = (dur / 1000) * fps;
-    let i = 0;
-    const id = setInterval(() => {
-      i++;
-      const ease = 1 - Math.pow(1 - i / steps, 3);
-      setVal(Math.round(target * ease));
-      if (i >= steps) { setVal(target); clearInterval(id); }
-    }, 1000 / fps);
-    return () => clearInterval(id);
-  }, [active, target]);
-  return val;
 }
 
 // ─── Components ───────────────────────────────────────────────────
@@ -169,6 +153,64 @@ const MagicButton: FC<MagicButtonProps> = ({ children, primary = true, onClick, 
         ...style,
       }}
     >{children}</button>
+  );
+};
+
+// ─── Connect GitHub CTA (only usable once signed in) ──────────────
+interface GithubCTAProps { children: ReactNode; variant?: "primary" | "light" }
+const GithubCTA: FC<GithubCTAProps> = ({ children, variant = "primary" }) => {
+  const { isSignedIn } = useUser();
+  const [hov, setHov] = useState(false);
+  const locked = !isSignedIn;
+  const showLocked = locked && hov;
+
+  const base: React.CSSProperties = variant === "light"
+    ? { background: "#fff", color: C.primaryDark, boxShadow: "0 4px 14px rgba(0,0,0,0.15)" }
+    : {
+      background: hov
+        ? `linear-gradient(135deg, ${C.primaryDark}, ${C.primary})`
+        : `linear-gradient(135deg, ${C.primary}, ${C.primaryLight})`,
+      color: "#fff",
+      boxShadow: `0 4px 14px ${C.primary}38`,
+    };
+
+  return (
+    <div
+      style={{ position: "relative", display: "inline-block" }}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+    >
+      <button
+        aria-disabled={locked}
+        onClick={() => { if (!locked) window.location.href = "/api/github"; }}
+        style={{
+          fontFamily: "'Geist', sans-serif", fontWeight: 600, fontSize: 14,
+          padding: "12px 26px", borderRadius: 10, border: "none",
+          cursor: locked ? "not-allowed" : "pointer",
+          letterSpacing: "0.01em", transition: "all 0.2s ease",
+          ...base,
+          ...(showLocked && { background: "#ef4444", color: "#fff", boxShadow: "0 4px 14px rgba(239,68,68,0.35)" }),
+          transform: hov && !locked ? "translateY(-1px)" : "none",
+        }}
+      >{children}</button>
+
+      {/* paddingTop bridges the gap so the pointer can reach the Sign in link */}
+      {showLocked && (
+        <div role="tooltip" style={{
+          position: "absolute", top: "100%", left: "50%", transform: "translateX(-50%)",
+          paddingTop: 8, zIndex: 20,
+        }}>
+          <div style={{
+            whiteSpace: "nowrap", fontFamily: "'Geist', sans-serif", fontSize: 12.5,
+            padding: "7px 12px", borderRadius: 8, background: C.ink, color: "#fff",
+            boxShadow: "0 6px 18px rgba(0,0,0,0.18)",
+          }}>
+            🔒 Sign in first to connect your GitHub ·{" "}
+            <Link href="/sign-in" style={{ color: C.primaryMid, fontWeight: 600, textDecoration: "none" }}>Sign in →</Link>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -293,24 +335,6 @@ const PipelineViz: FC = () => {
   );
 };
 
-// ─── Stat Counter Cell ────────────────────────────────────────────
-interface StatProps { target: number; suffix: string; label: string; active: boolean }
-const StatCell: FC<StatProps> = ({ target, suffix, label, active }) => {
-  const val = useCounter(target, active);
-  return (
-    <div style={{ textAlign: "center", padding: "2rem 1.5rem" }}>
-      <div style={{
-        fontFamily: "'Instrument Serif', serif",
-        fontSize: "clamp(2.2rem, 5vw, 3.2rem)",
-        color: C.primary, lineHeight: 1, marginBottom: 8,
-      }}>
-        {val.toLocaleString()}{suffix}
-      </div>
-      <div style={{ fontFamily: "'Geist', sans-serif", fontSize: 13, color: C.muted }}>{label}</div>
-    </div>
-  );
-};
-
 // ─── Features Data ────────────────────────────────────────────────
 interface Feature { icon: string; label: string; body: string; accent: string }
 const FEATURES: Feature[] = [
@@ -330,22 +354,6 @@ const STEPS: Step[] = [
   { n: "03", icon: "☁", title: "Browserbase runs the tests", desc: "Tests execute in real browsers on Browserbase's cloud grid. Parallel runs, multiple viewports, full session recordings included." },
   { n: "04", icon: "✓", title: "Review results & iterate", desc: "Get a structured report with pass/fail status, video replays, diffs, and AI-generated fix suggestions. Ship with confidence." },
 ];
-
-const LOGOS = ["Vercel", "Stripe", "Linear", "Resend", "PlanetScale", "Loom", "Notion", "Figma"];
-
-// ─── Marquee ──────────────────────────────────────────────────────
-const Marquee: FC<{ items: string[] }> = ({ items }) => (
-  <div style={{ overflow: "hidden", width: "100%", position: "relative" }}>
-    <div style={{ display: "flex", gap: 56, animation: "marquee 24s linear infinite", width: "max-content" }}>
-      {[...items, ...items].map((item, i) => (
-        <span key={i} style={{
-          fontFamily: "'Geist', sans-serif", fontSize: 14, fontWeight: 500,
-          color: C.subtle, whiteSpace: "nowrap", letterSpacing: "0.01em",
-        }}>{item}</span>
-      ))}
-    </div>
-  </div>
-);
 
 // ─── Dot Grid Background ──────────────────────────────────────────
 const DotGrid: FC = () => (
@@ -371,10 +379,10 @@ const Orbs: FC = () => (
 // ═══════════════════════════════════════════════════════════════════
 const TestQuickAILanding: FC = () => {
   const scrollY = useScrollY();
+  const { isLoaded, isSignedIn } = useUser();
   const [heroRef, heroIn] = useInView(0.05);
   const [featRef, featIn] = useInView(0.1);
   const [stepsRef, stepsIn] = useInView(0.1);
-  const [statsRef, statsIn] = useInView(0.3);
   const scrolled = scrollY > 30;
 
   const anim = (inView: boolean, delay = 0, from = "translateY(20px)"): React.CSSProperties => ({
@@ -390,7 +398,6 @@ const TestQuickAILanding: FC = () => {
         @keyframes shimmer    { 0%{left:-100%} 100%{left:200%} }
         @keyframes fadeUpLine { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
         @keyframes blink      { 0%,100%{opacity:1} 50%{opacity:0} }
-        @keyframes marquee    { from{transform:translateX(0)} to{transform:translateX(-50%)} }
         @keyframes float      { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         ::selection { background: ${C.primaryMid}; color: ${C.primaryDark}; }
@@ -426,7 +433,7 @@ const TestQuickAILanding: FC = () => {
 
             {/* Nav links */}
             <nav style={{ display: "flex", gap: 2 }}>
-              {(["Features", "How it works", "Docs"] as string[]).map(l => (
+              {(["Features", "How it works"] as string[]).map(l => (
                 <a key={l} href={`#${l.toLowerCase().replace(/\s+/g, "-")}`}
                   style={{ fontFamily: "'Geist', sans-serif", fontSize: 13, color: C.muted, textDecoration: "none", padding: "6px 14px", borderRadius: 8, transition: "color 0.2s, background 0.2s" }}
                   onMouseEnter={e => { (e.target as HTMLElement).style.color = C.ink; (e.target as HTMLElement).style.background = C.primaryBg; }}
@@ -436,11 +443,15 @@ const TestQuickAILanding: FC = () => {
             </nav>
 
             {/* CTA */}
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <Link href={'/workspace'}>
-                <button style={{ fontFamily: "'Geist', sans-serif", fontSize: 13, color: C.muted, background: "transparent", border: "none", cursor: "pointer", padding: "6px 12px" }}>Sign in</button>
-                <MagicButton>Connect GitHub →</MagicButton>
-              </Link>
+            <div style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 96, justifyContent: "flex-end" }}>
+              {isLoaded && (isSignedIn ? (
+                <>
+                  <Link href="/workspace"><MagicButton>Go to workspace →</MagicButton></Link>
+                  <UserButton />
+                </>
+              ) : (
+                <Link href="/sign-in"><MagicButton>Sign in</MagicButton></Link>
+              ))}
             </div>
           </div>
         </header>
@@ -485,8 +496,7 @@ const TestQuickAILanding: FC = () => {
 
             {/* CTAs */}
             <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", marginBottom: "3rem", ...anim(heroIn, 0.3) }}>
-              <MagicButton>⬡ Connect GitHub repo →</MagicButton>
-              <MagicButton primary={false}>▶ Watch 2-min demo</MagicButton>
+              <GithubCTA>⬡ Connect GitHub repo →</GithubCTA>
             </div>
 
             {/* Trust chips */}
@@ -519,35 +529,8 @@ const TestQuickAILanding: FC = () => {
           </div>
         </section>
 
-        {/* ── MARQUEE ── */}
-        <div style={{ background: C.surfaceAlt, borderBottom: `1px solid ${C.border}`, padding: "1.25rem 0" }}>
-          <p style={{ fontFamily: "'Geist', sans-serif", fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase", color: C.border, textAlign: "center", marginBottom: "1rem" }}>Trusted by teams building on</p>
-          <Marquee items={LOGOS} />
-        </div>
-
-        {/* ── STATS ── */}
-        <div ref={statsRef} style={{ maxWidth: 1200, margin: "0 auto", padding: "4rem 2rem 3rem" }}>
-          <div style={{
-            display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-            background: C.surface, border: `1px solid ${C.border}`, borderRadius: 18, overflow: "hidden",
-            boxShadow: "0 2px 12px rgba(13,26,5,0.05)",
-            gap: 0,
-          }}>
-            {([
-              { target: 99, suffix: "%", label: "Test accuracy rate" },
-              { target: 214, suffix: "+", label: "Avg scenarios generated" },
-              { target: 2400, suffix: "+", label: "Repos connected" },
-              { target: 38, suffix: "s", label: "Avg full suite runtime" },
-            ] as { target: number; suffix: string; label: string }[]).map((s, i) => (
-              <div key={s.label} style={{ borderRight: i < 3 ? `1px solid ${C.border}` : "none" }}>
-                <StatCell {...s} active={statsIn} />
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* ── FEATURES ── */}
-        <section id="features" ref={featRef} style={{ maxWidth: 1200, margin: "0 auto", padding: "2rem 2rem 5rem" }}>
+        <section id="features" ref={featRef} style={{ maxWidth: 1200, margin: "0 auto", padding: "5rem 2rem 5rem" }}>
           <div style={{ textAlign: "center", marginBottom: "3.5rem" }}>
             <GreenBadge>Capabilities</GreenBadge>
             <h2 style={{
@@ -702,26 +685,7 @@ const TestQuickAILanding: FC = () => {
                 Connect your GitHub repo and have a full AI-generated test suite running in Browserbase within minutes.
               </p>
               <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-                <button style={{
-                  fontFamily: "'Geist', sans-serif", fontWeight: 600, fontSize: 14,
-                  padding: "13px 28px", borderRadius: 10, border: "none", cursor: "pointer",
-                  background: "#fff", color: C.primaryDark,
-                  boxShadow: "0 4px 14px rgba(0,0,0,0.15)",
-                  transition: "transform 0.2s, box-shadow 0.2s",
-                }}
-                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = "translateY(-2px)"; (e.currentTarget as HTMLElement).style.boxShadow = "0 8px 24px rgba(0,0,0,0.2)"; }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = "none"; (e.currentTarget as HTMLElement).style.boxShadow = "0 4px 14px rgba(0,0,0,0.15)"; }}
-                >⬡ Connect GitHub →</button>
-                <button style={{
-                  fontFamily: "'Geist', sans-serif", fontWeight: 500, fontSize: 14,
-                  padding: "13px 28px", borderRadius: 10, cursor: "pointer",
-                  background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.25)",
-                  color: "#fff", backdropFilter: "blur(8px)",
-                  transition: "background 0.2s",
-                }}
-                  onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.2)"}
-                  onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.12)"}
-                >Read the docs</button>
+                <GithubCTA variant="light">⬡ Connect GitHub →</GithubCTA>
               </div>
             </div>
           </div>

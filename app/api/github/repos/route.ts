@@ -1,18 +1,18 @@
-import { cookies } from "next/headers";
+import { clearGithubCookies, getGithubToken } from "@/lib/github";
 import { NextResponse } from "next/server";
 
+const MAX_PAGES = 10; // up to 1000 repos
+
 export async function GET() {
-    const cookiesStore = await cookies();
-    const token = cookiesStore.get('gh_token')?.value;
+    const token = await getGithubToken();
 
     if (!token) {
         return NextResponse.json({ error: "Github token not found" }, { status: 401 });
     }
 
     const allRespo = [];
-    let page = 1;
 
-    while (true) {
+    for (let page = 1; page <= MAX_PAGES; page++) {
         const res = await fetch(`https://api.github.com/user/repos?per_page=100&page=${page}&sort=updated`, {
             headers: {
                 Authorization: `Bearer ${token}`,
@@ -21,10 +21,19 @@ export async function GET() {
         }
         )
 
+        if (res.status === 401) {
+            const response = NextResponse.json({ error: "GitHub authorization expired, please reconnect" }, { status: 401 });
+            clearGithubCookies(response);
+            return response;
+        }
+
+        if (!res.ok) {
+            return NextResponse.json({ error: "Failed to fetch repositories from GitHub" }, { status: 502 });
+        }
+
         const respos = await res.json();
         if (!respos.length) break;
         allRespo.push(...respos);
-        page++;
     }
 
 

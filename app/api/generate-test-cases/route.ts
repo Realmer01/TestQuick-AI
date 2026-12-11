@@ -3,10 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 
 import { db } from "@/db";
-import { cookies } from "next/headers";
 import { TestCasesTable, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getCurrentDbUser } from "@/lib/auth";
+import { getGithubToken } from "@/lib/github";
 
 // Reads up to 25 GitHub files and calls Gemini — can exceed Vercel's default timeout
 export const maxDuration = 300;
@@ -150,8 +150,7 @@ async function readGithubFile({
 export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
-        const cookiesStore = await cookies();
-        const githubToken = cookiesStore.get('gh_token')?.value;
+        const githubToken = await getGithubToken();
 
         const {
             repoId,
@@ -160,12 +159,19 @@ export async function POST(req: NextRequest) {
             branch = "main",
         } = body;
 
-        if (!owner || !repo || !githubToken) {
+        if (!owner || !repo) {
             return NextResponse.json(
                 {
-                    error: "owner, repo and githubToken are required",
+                    error: "owner and repo are required",
                 },
                 { status: 400 }
+            );
+        }
+
+        if (!githubToken) {
+            return NextResponse.json(
+                { error: "GitHub is not connected. Please connect GitHub and try again." },
+                { status: 401 }
             );
         }
 
@@ -259,6 +265,8 @@ Important rules:
 - Do not invent fake target files.
 - If route is unclear, infer from Next.js app/page structure.
 - Keep description short, only one line.
+- Tests run in a fresh, SIGNED-OUT cloud browser. Prefer flows a signed-out visitor can complete (public pages, sign-in/sign-up forms, validation, redirects of protected routes).
+- If a test needs a signed-in user, start its description with "Requires sign-in:" so the user knows to provide login steps in Project Config.
 - Return only valid JSON.
 `;
 

@@ -3,10 +3,9 @@ import React from 'react'
 
 function Workspace() {
     return (
-        <div className='mx-auto max-w-4xl p-10'>
+        <main className='mx-auto max-w-5xl px-6 py-10'>
             <WorkspaceBody />
-
-        </div>
+        </main>
     )
 }
 

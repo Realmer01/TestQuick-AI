@@ -6,8 +6,7 @@ import {
     AccordionItem,
     AccordionTrigger,
 } from "@/components/ui/accordion"
-import Image from 'next/image'
-import { CheckCircle2, Globe2Icon, Link2Icon, ListChecks, Loader2, Loader2Icon, Settings2, Sparkles, TrendingUp, XCircle } from 'lucide-react'
+import { CheckCircle2, Github, Link2Icon, ListChecks, Loader2, Loader2Icon, Sparkles, TrendingUp, XCircle } from 'lucide-react'
 import { Button } from '../ui/button'
 import axios from 'axios'
 import { UserDetailContext } from '@/context/UserDetailContext'
@@ -106,20 +105,25 @@ function UserRepoList({ repoList, setReload }: props) {
 
     return (
         <div className='mt-10'>
-            <h2 className='my-3 font-medium'>REPOSITORIES</h2>
+            <div className='mb-4 flex items-center justify-between'>
+                <h2 className='text-xs font-semibold uppercase tracking-wider text-slate-500'>Repositories</h2>
+                <span className='text-xs text-slate-400'>{repoList.length} connected</span>
+            </div>
             <Accordion type="single" collapsible
-                onValueChange={(value) => GetTestCases(Number(value))}
+                onValueChange={(value) => value && GetTestCases(Number(value))}
             >
-                {repoList.map((repo, index) => (
+                {repoList.map((repo) => (
 
-                    <AccordionItem value={(repo.repoId).toString()} className='border px-5 rounded-xl mb-5'>
-                        <AccordionTrigger>
-                            <div className='flex items-center gap-5'>
-                                <Image src={'/github.png'} alt='github' width={30} height={30} />
-                                <div className='flex flex-col items-start gap-1'>
-                                    <h2> {repo.fullName}</h2>
-                                    <p className='text-xs text-gray-500'>
-                                        {repo.defaultBranch}   •   {repo.language}
+                    <AccordionItem key={repo.id} value={(repo.repoId).toString()} className='mb-4 rounded-2xl border border-slate-200 bg-white px-5 shadow-sm'>
+                        <AccordionTrigger className='hover:no-underline'>
+                            <div className='flex items-center gap-4'>
+                                <div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900'>
+                                    <Github className='h-5 w-5 text-white' />
+                                </div>
+                                <div className='flex flex-col items-start gap-0.5'>
+                                    <h3 className='font-medium text-slate-900'>{repo.fullName}</h3>
+                                    <p className='text-xs font-normal text-slate-500'>
+                                        {[repo.defaultBranch, repo.language].filter(Boolean).join('  •  ')}
                                     </p>
                                 </div>
 
@@ -130,11 +134,11 @@ function UserRepoList({ repoList, setReload }: props) {
                         <AccordionContent>
                             <div className='pt-4 space-y-5'>
 
-                                <div className='bg-gray-50 p-3 border rounded-xl flex justify-between items-center'>
-                                    <div className='flex gap-3 items-center'>
-                                        <Link2Icon className='text-primary' />
-                                        <h2>Target Domain:</h2>
-                                        <h2 className='bg-white p-1 px-2 border rounded-md text-primary font-medium'>{repo?.targetDomain}</h2>
+                                <div className='flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between'>
+                                    <div className='flex min-w-0 items-center gap-3'>
+                                        <Link2Icon className='h-4 w-4 shrink-0 text-primary' />
+                                        <span className='text-slate-600'>Target domain</span>
+                                        <span className='truncate rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs text-primary'>{repo?.targetDomain || 'Not set'}</span>
                                     </div>
                                     <RepoSettings repo={repo} setReload={setReload} />
                                 </div>
@@ -221,10 +225,10 @@ function StatusCard({
     bgColor: string
 }) {
     return (
-        <div className='border rounded-xl p-4 flex items-center justify-between bg-white'>
+        <div className='flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4'>
             <div>
-                <p className='text-sm text-gray-500'>{title}</p>
-                <h3 className='text-2xl font-semibold mt-1'>{value}</h3>
+                <p className='text-sm text-slate-500'>{title}</p>
+                <h3 className='mt-1 text-2xl font-semibold text-slate-900'>{value}</h3>
             </div>
 
             <div className={`h-10 w-10 rounded-full flex items-center justify-center ${bgColor}`}>
