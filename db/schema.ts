@@ -21,7 +21,8 @@ export const repositories = pgTable("repositories", {
   owner: text("owner").notNull(),
   language: text("language"),
   defaultBranch: text("default_branch").notNull(),
-  targetDomain: varchar("target_domain").default('http://localhost:3000/'),
+  // No default: Browserbase can't reach localhost, so users must set a public URL
+  targetDomain: varchar("target_domain"),
   gloablInstruction: text("global_instruction"),
 })
 

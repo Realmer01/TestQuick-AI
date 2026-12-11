@@ -12,6 +12,7 @@ import axios from 'axios'
 import { UserDetailContext } from '@/context/UserDetailContext'
 import TestCaseList from './TestCaseList'
 import RepoSettings from './RepoSettings'
+import { isPublicUrl } from '@/lib/target-url'
 type props = {
     repoList: UserRepo[],
     setReload: () => void;
@@ -138,7 +139,9 @@ function UserRepoList({ repoList, setReload }: props) {
                                     <div className='flex min-w-0 items-center gap-3'>
                                         <Link2Icon className='h-4 w-4 shrink-0 text-primary' />
                                         <span className='text-slate-600'>Target domain</span>
-                                        <span className='truncate rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs text-primary'>{repo?.targetDomain || 'Not set'}</span>
+                                        {isPublicUrl(repo?.targetDomain)
+                                            ? <span className='truncate rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs text-primary'>{repo.targetDomain}</span>
+                                            : <span className='rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-700'>Not set — add a public URL in Project Config</span>}
                                     </div>
                                     <RepoSettings repo={repo} setReload={setReload} />
                                 </div>
@@ -176,6 +179,8 @@ function UserRepoList({ repoList, setReload }: props) {
                                 {!testCaseLoading && testCases.length > 0
                                     && <TestCaseList testCases={testCases} onReload={(repoId: number) => GetTestCases(repoId)}
                                         repository={repo}
+                                        onGenerateMore={() => handleGenerateTestCases(repo)}
+                                        generating={loading}
                                     />}
 
                                 {testCaseLoading ?
@@ -187,7 +192,7 @@ function UserRepoList({ repoList, setReload }: props) {
                                                 {loading ? 'Generating Test Cases...' :
                                                     'Generate AI Test Cases'}</h3>
                                             <p className='text-sm text-gray-500 mt-1'>
-                                                Analyze this repository and generate automated test cases using AI.
+                                                Analyze this repository and generate automated test cases using AI (200 credits).
                                             </p>
                                         </div>
 

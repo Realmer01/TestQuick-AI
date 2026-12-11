@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { TestCase } from './UserRepoList'
 import { Checkbox } from '../ui/checkbox'
 import { Badge } from '../ui/badge'
-import { Play, RefreshCw, Settings, SettingsIcon } from 'lucide-react'
+import { Loader2, Play, RefreshCw, Sparkles } from 'lucide-react'
 import { Button } from '../ui/button'
 import TestCaseSettingDialog from './TestCaseSettingDialog'
 import TestExecutionModal from './TestCaseExecutionModel'
@@ -10,9 +10,11 @@ import TestExecutionModal from './TestCaseExecutionModel'
 type Props = {
     testCases: TestCase[],
     onReload: any,
-    repository: any
+    repository: any,
+    onGenerateMore: () => void,
+    generating: boolean,
 }
-function TestCaseList({ testCases, onReload, repository }: Props) {
+function TestCaseList({ testCases, onReload, repository, onGenerateMore, generating }: Props) {
 
     const [selectedTestCases, setSelectedTestCases] = useState<TestCase[]>([]);
 
@@ -31,11 +33,18 @@ function TestCaseList({ testCases, onReload, repository }: Props) {
         <div>
             <div className='flex items-center justify-between'>
                 <h2 className='font-medium text-primary'>Generated Test Cases</h2>
-                <Button size={'sm'} onClick={() => onReload(repository?.repoId)} > <RefreshCw className='h-3 w-3 mr-1' /> Refresh </Button>
+                <div className='flex items-center gap-2'>
+                    <Button size={'sm'} variant={'outline'} disabled={generating} onClick={onGenerateMore}
+                        title='Generate additional test cases (200 credits)'>
+                        {generating ? <Loader2 className='h-3 w-3 mr-1 animate-spin' /> : <Sparkles className='h-3 w-3 mr-1' />}
+                        {generating ? 'Generating…' : 'Generate more'}
+                    </Button>
+                    <Button size={'sm'} onClick={() => onReload(repository?.repoId)} > <RefreshCw className='h-3 w-3 mr-1' /> Refresh </Button>
+                </div>
             </div>
             <div className='border rounded-md mt-3'>
-                {testCases.map((testCase, index) => (
-                    <div key={index} className='p-4 border-b flex items-center justify-between'>
+                {testCases.map((testCase) => (
+                    <div key={testCase.id} className='p-4 border-b flex items-center justify-between'>
                         <div className='flex gap-3 items-center'>
                             <Checkbox
                                 checked={selectedTestCases?.some((item: any) => item.id == testCase?.id)}

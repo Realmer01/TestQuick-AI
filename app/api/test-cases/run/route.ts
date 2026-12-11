@@ -6,13 +6,12 @@ import { and, eq } from "drizzle-orm";
 import { Browserbase } from "@browserbasehq/sdk";
 import { getCurrentDbUser } from "@/lib/auth";
 import { getGithubToken } from "@/lib/github";
+import { PRIVATE_HOST } from "@/lib/target-url";
 import { chromium } from "playwright-core";
 
 // Gemini + Browserbase session + script settle waits can run well past Vercel's default timeout
 export const maxDuration = 300;
 
-// Browserbase runs in the cloud, so it can never reach these hosts
-const PRIVATE_HOST = /^(localhost|127\.|0\.0\.0\.0$|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i;
 
 // The AI-generated script runs on our server. These globals are shadowed with
 // undefined when it runs, and scripts referencing escape hatches are rejected.

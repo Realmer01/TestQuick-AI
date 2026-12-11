@@ -216,14 +216,14 @@ const GithubCTA: FC<GithubCTAProps> = ({ children, variant = "primary" }) => {
 
 // ─── Terminal Animation ────────────────────────────────────────────
 const TERM_LINES: { delay: number; color: string; text: string }[] = [
-  { delay: 0, color: "#9aaa8c", text: "$ testquick connect --repo github.com/acme/checkout-app" },
-  { delay: 700, color: C.primary, text: "✦ Cloning repository..." },
-  { delay: 1400, color: C.inkMid, text: "  → 3 routes detected  ·  42 components mapped" },
-  { delay: 2100, color: C.primary, text: "✦ Generating test cases with AI..." },
-  { delay: 2800, color: C.inkMid, text: "  → 214 test scenarios synthesized" },
-  { delay: 3500, color: C.primary, text: "✦ Launching Browserbase cloud runner..." },
-  { delay: 4200, color: C.inkMid, text: "  → Running 214 tests across 6 browsers" },
-  { delay: 5000, color: "#4ade80", text: "✓ 211 passed  ·  3 failed  ·  done in 38s" },
+  { delay: 0, color: "#9aaa8c", text: "$ testquick connect --repo github.com/acme/shop-app" },
+  { delay: 700, color: C.primary, text: "✦ Reading repository via GitHub API..." },
+  { delay: 1400, color: C.inkMid, text: "  → 25 key source files selected  ·  app/  components/  lib/" },
+  { delay: 2100, color: C.primary, text: "✦ Generating test cases with Gemini..." },
+  { delay: 2800, color: C.inkMid, text: "  → 7 test cases  ·  ui  auth  form  api  edge-case" },
+  { delay: 3500, color: C.primary, text: "✦ Writing Playwright script · opening Browserbase session..." },
+  { delay: 4200, color: C.inkMid, text: "  → [NAVIGATION] https://shop.acme.dev/sign-in" },
+  { delay: 5000, color: "#4ade80", text: "✓ Test passed  ·  console logs + session replay saved" },
 ];
 
 const TerminalMockup: FC = () => {
@@ -279,11 +279,11 @@ const TerminalMockup: FC = () => {
 
 // ─── Pipeline Diagram ─────────────────────────────────────────────
 const PIPELINE: { icon: string; label: string; sub: string }[] = [
-  { icon: "⬡", label: "GitHub Repo", sub: "Connect & clone" },
-  { icon: "✦", label: "AI Analysis", sub: "Map routes + flows" },
-  { icon: "⚙", label: "Test Generation", sub: "214 scenarios" },
-  { icon: "☁", label: "Browserbase", sub: "Cloud execution" },
-  { icon: "✓", label: "Results", sub: "Report + video" },
+  { icon: "⬡", label: "GitHub Repo", sub: "Connect via OAuth" },
+  { icon: "✦", label: "AI Analysis", sub: "Read key source files" },
+  { icon: "⚙", label: "Test Generation", sub: "5–8 test cases" },
+  { icon: "☁", label: "Browserbase", sub: "Cloud Chromium run" },
+  { icon: "✓", label: "Results", sub: "Logs + session replay" },
 ];
 
 const PipelineViz: FC = () => {
@@ -338,21 +338,21 @@ const PipelineViz: FC = () => {
 // ─── Features Data ────────────────────────────────────────────────
 interface Feature { icon: string; label: string; body: string; accent: string }
 const FEATURES: Feature[] = [
-  { icon: "⬡", label: "GitHub Integration", body: "Connect any public or private repo in one click. We clone, analyze your routes, components, and user flows automatically.", accent: C.primary },
-  { icon: "✦", label: "AI Test Generation", body: "Our model reads your codebase and synthesizes exhaustive test scenarios — edge cases included — in plain English first.", accent: "#2e7d32" },
-  { icon: "☁", label: "Browserbase Execution", body: "Tests run in real cloud browsers via Browserbase. Chrome, Firefox, WebKit — all viewports, zero infrastructure.", accent: "#558b2f" },
-  { icon: "🎬", label: "Session Recordings", body: "Every run is recorded. Replay failing tests frame-by-frame to instantly understand what broke and where.", accent: "#33691e" },
-  { icon: "🔁", label: "Auto-Healing Tests", body: "When your UI shifts, selectors adapt automatically. No more maintaining brittle XPath strings by hand.", accent: C.primaryDark },
-  { icon: "📊", label: "Actionable Reports", body: "Rich diffs, traces, root-cause explanations, and suggested code fixes — not just a pass/fail count.", accent: "#1b5e20" },
+  { icon: "⬡", label: "GitHub Integration", body: "Connect public or private repos with GitHub OAuth. TestQuickAI reads your routes, components and source files through the GitHub API — nothing to install.", accent: C.primary },
+  { icon: "✦", label: "AI Test Generation", body: "Gemini reads up to 25 key source files and writes 5–8 focused test cases across UI, auth, forms, API, integration and edge cases.", accent: "#2e7d32" },
+  { icon: "☁", label: "Browserbase Execution", body: "Every test runs in a real Chromium browser on Browserbase's cloud — no local browsers, Docker or Selenium grid.", accent: "#558b2f" },
+  { icon: "🎬", label: "Session Replays", body: "Each run links to its Browserbase session replay, so you can watch exactly what the browser did when a test failed.", accent: "#33691e" },
+  { icon: "🧩", label: "Context-Aware Scripts", body: "Playwright scripts are written from your real source code — labels, placeholders and button text — with waits and fallback clicks built in. Regenerate any time your UI changes.", accent: C.primaryDark },
+  { icon: "📋", label: "Clear Failure Logs", body: "Step-by-step logs, browser console output, page navigations and plain-English hints like “redirected to sign-in” — not just a pass/fail badge.", accent: "#1b5e20" },
 ];
 
 // ─── Steps Data ───────────────────────────────────────────────────
 interface Step { n: string; icon: string; title: string; desc: string }
 const STEPS: Step[] = [
-  { n: "01", icon: "⬡", title: "Connect your GitHub repo", desc: "Authorize GitHub and select a repository. TestQuickAI reads your branch, pulls the code, and begins mapping your application structure." },
-  { n: "02", icon: "✦", title: "AI generates test cases", desc: "Our model analyzes routes, components, and user flows. It outputs a full test suite — E2E journeys, edge cases, and regression checks." },
-  { n: "03", icon: "☁", title: "Browserbase runs the tests", desc: "Tests execute in real browsers on Browserbase's cloud grid. Parallel runs, multiple viewports, full session recordings included." },
-  { n: "04", icon: "✓", title: "Review results & iterate", desc: "Get a structured report with pass/fail status, video replays, diffs, and AI-generated fix suggestions. Ship with confidence." },
+  { n: "01", icon: "⬡", title: "Connect your GitHub repo", desc: "Authorize GitHub and pick a repository. TestQuickAI reads its file tree and selects the key source files to learn your app's structure." },
+  { n: "02", icon: "✦", title: "AI generates test cases", desc: "Gemini analyzes your routes and components and writes 5–8 test cases with target routes and expected results. Edit any of them before running." },
+  { n: "03", icon: "☁", title: "Browserbase runs the tests", desc: "Each test becomes a Playwright script that runs in a Chromium browser on Browserbase against your deployed or tunneled URL." },
+  { n: "04", icon: "✓", title: "Review results & iterate", desc: "See pass/fail status, step-by-step logs and the generated code, open the session replay, then re-run cached scripts or regenerate after changes." },
 ];
 
 // ─── Dot Grid Background ──────────────────────────────────────────
@@ -491,7 +491,7 @@ const TestQuickAILanding: FC = () => {
               maxWidth: 560, margin: "0 auto 2.5rem",
               ...anim(heroIn, 0.2),
             }}>
-              Connect your GitHub repository, let our AI generate a complete test suite, and watch Browserbase execute them across real cloud browsers — all in minutes.
+              Connect your GitHub repository, let AI write focused end-to-end tests from your code, and watch them run in real cloud browsers on Browserbase — all in minutes.
             </p>
 
             {/* CTAs */}
@@ -501,7 +501,7 @@ const TestQuickAILanding: FC = () => {
 
             {/* Trust chips */}
             <div style={{ display: "flex", gap: 20, justifyContent: "center", flexWrap: "wrap", ...anim(heroIn, 0.4) }}>
-              {["No credit card required", "Works with any Next.js / React app", "Browserbase cloud included"].map(t => (
+              {["1,000 free credits to start", "Built for Next.js apps", "No local browsers needed"].map(t => (
                 <span key={t} style={{ fontFamily: "'Geist', sans-serif", fontSize: 12.5, color: C.subtle, display: "flex", alignItems: "center", gap: 6 }}>
                   <span style={{ color: C.primary, fontWeight: 700 }}>✓</span> {t}
                 </span>
@@ -541,7 +541,7 @@ const TestQuickAILanding: FC = () => {
               Everything in one pipeline
             </h2>
             <p style={{ fontSize: 15, color: C.muted, marginTop: 12, maxWidth: 480, margin: "12px auto 0", lineHeight: 1.65 }}>
-              From your first commit to a passing test suite — no DevOps, no config, no brittle scripts.
+              From repository to running tests — no DevOps, no local browsers, no hand-written scripts.
             </p>
           </div>
 
@@ -615,14 +615,14 @@ const TestQuickAILanding: FC = () => {
                 Real browsers.<br />Zero infrastructure.
               </h3>
               <p style={{ fontFamily: "'Geist', sans-serif", fontSize: 14.5, color: C.muted, lineHeight: 1.7, marginBottom: 24 }}>
-                We use Browserbase to spin up headless Chrome, Firefox, and WebKit instances in the cloud. Your tests run in authentic browser environments — no Selenium grids to manage, no Docker to configure.
+                We use Browserbase to run every test in a real Chromium browser in the cloud. No Selenium grids to manage, no Docker to configure, nothing to install locally.
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {[
-                  "Parallel execution across 6 browser types",
-                  "Full session replay with video + network trace",
-                  "Real device emulation & geolocation testing",
-                  "Automatic screenshots on failure",
+                  "A fresh cloud Chromium session for every test run",
+                  "Session replay link for every run",
+                  "Browser console output and page navigations captured",
+                  "Works with deployed URLs or ngrok tunnels",
                 ].map(item => (
                   <div key={item} style={{ display: "flex", alignItems: "flex-start", gap: 10, fontFamily: "'Geist', sans-serif", fontSize: 13.5, color: C.inkMid }}>
                     <span style={{ width: 20, height: 20, borderRadius: "50%", background: C.primaryBg, border: `1px solid ${C.primaryMid}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: C.primary, fontWeight: 700, flexShrink: 0, marginTop: 1 }}>✓</span>
@@ -632,13 +632,16 @@ const TestQuickAILanding: FC = () => {
               </div>
             </div>
 
-            {/* Mini metrics panel */}
+            {/* Mini metrics panel — illustrative example, labelled as such */}
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <p style={{ fontFamily: "'Geist Mono', monospace", fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase", color: C.subtle }}>
+                Example run report
+              </p>
               {[
-                { label: "checkout flow", passed: 48, failed: 2, pct: 96 },
-                { label: "auth routes", passed: 31, failed: 0, pct: 100 },
-                { label: "product pages", passed: 62, failed: 5, pct: 93 },
-                { label: "cart & payment", passed: 29, failed: 1, pct: 97 },
+                { label: "auth flows", passed: 3, failed: 0, pct: 100 },
+                { label: "landing page", passed: 2, failed: 0, pct: 100 },
+                { label: "contact form", passed: 1, failed: 1, pct: 50 },
+                { label: "api routes", passed: 2, failed: 0, pct: 100 },
               ].map(r => (
                 <div key={r.label} style={{
                   background: C.surfaceAlt, border: `1px solid ${C.border}`,
@@ -682,7 +685,7 @@ const TestQuickAILanding: FC = () => {
                 <em>Always.</em>
               </h2>
               <p style={{ fontFamily: "'Geist', sans-serif", fontSize: 15.5, color: "rgba(255,255,255,0.72)", maxWidth: 460, margin: "0 auto 2.5rem", lineHeight: 1.65 }}>
-                Connect your GitHub repo and have a full AI-generated test suite running in Browserbase within minutes.
+                Connect your GitHub repo and have AI-generated tests running in Browserbase within minutes.
               </p>
               <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
                 <GithubCTA variant="light">⬡ Connect GitHub →</GithubCTA>

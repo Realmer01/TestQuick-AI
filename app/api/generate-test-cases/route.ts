@@ -4,7 +4,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 
 import { db } from "@/db";
 import { TestCasesTable, users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getCurrentDbUser } from "@/lib/auth";
 import { getGithubToken } from "@/lib/github";
 
@@ -188,6 +188,18 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        // Existing tests for this repo, so "Generate more" adds new coverage instead of duplicates
+        const existingTestCases = repoId
+            ? await db
+                .select({ title: TestCasesTable.title })
+                .from(TestCasesTable)
+                .where(and(
+                    eq(TestCasesTable.repoId, String(repoId)),
+                    eq(TestCasesTable.userId, String(userId))
+                ))
+            : [];
+        const existingTitles = existingTestCases.map((testCase) => `- ${testCase.title}`).join("\n");
+
         // 1. Get repo tree
         const repoFiles = await getRepoTree({
             owner,
@@ -250,6 +262,10 @@ Repository File Context:
 ${repoContext}
 
 Generate 5 to 8 test cases.
+${existingTitles ? `
+These test cases already exist for this repository. Do NOT repeat them or write near-duplicates — cover different routes, flows or edge cases instead:
+${existingTitles}
+` : ""}
 
 Each test case must include:
 - title: clear test case title

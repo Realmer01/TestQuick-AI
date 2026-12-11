@@ -31,7 +31,9 @@ export async function POST(req: NextRequest) {
         description,
         language,
         defaultBranch: default_branch,
-        owner
+        owner,
+        // Explicit null overrides the old 'http://localhost:3000/' column default in existing databases
+        targetDomain: null,
     }).returning();
 
     return NextResponse.json(result[0]);

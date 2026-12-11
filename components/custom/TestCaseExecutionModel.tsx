@@ -33,6 +33,7 @@ import {
 import axios from "axios";
 import { UserDetailContext } from "@/context/UserDetailContext";
 import { useContext } from "react";
+import { isPublicUrl, TARGET_URL_HINT } from "@/lib/target-url";
 
 type Props = {
     isOpen: boolean;
@@ -52,7 +53,7 @@ type RunResult = {
 };
 
 export default function TestExecutionModal({ isOpen, onClose, testCases, repository }: Props) {
-    const [baseUrl, setBaseUrl] = useState("http://localhost:3000");
+    const [baseUrl, setBaseUrl] = useState("");
     const [currentIdx, setCurrentIdx] = useState<number>(-1);
     const [isExecuting, setIsExecuting] = useState(false);
     const [results, setResults] = useState<Record<number, RunResult>>({});
@@ -89,8 +90,9 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
             setIsExecuting(false);
             setCustomPrompt("");
 
-            // Prefill with repository's saved website URL if available
-            setBaseUrl(repository?.targetDomain || repository?.websiteUrl || "http://localhost:3000");
+            // Prefill with the repo's saved URL, unless it's one Browserbase can't reach (e.g. the old localhost default)
+            const savedUrl = repository?.targetDomain || "";
+            setBaseUrl(isPublicUrl(savedUrl) ? savedUrl : "");
 
             // Auto-detect if any selected testcase doesn't have a cached script. 
             // If even one doesn't have a script, default to "generate" mode.
@@ -229,12 +231,18 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
                                 <Globe className="h-3.5 w-3.5 text-primary" /> Target Website URL
                             </label>
                             <Input
-                                placeholder="e.g. http://localhost:3000"
+                                placeholder="https://your-app.vercel.app"
                                 value={baseUrl}
                                 onChange={(e) => setBaseUrl(e.target.value)}
                                 disabled={isExecuting}
                                 className="bg-white border-gray-300 font-mono text-sm shadow-xs h-10"
                             />
+                            {!isPublicUrl(baseUrl) && (
+                                <p className="text-xs text-amber-700">
+                                    {baseUrl.trim() ? "This URL can't be reached from the cloud. " : "Enter the public URL of the app to test. "}
+                                    {TARGET_URL_HINT}
+                                </p>
+                            )}
                         </div>
                         <div className="flex gap-2.5">
                             <Button
@@ -250,6 +258,7 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
                             {!isExecuting ? (
                                 <Button
                                     onClick={startExecution}
+                                    disabled={!isPublicUrl(baseUrl)}
                                     className="h-10 bg-primary hover:bg-primary/95 text-white shadow-md font-medium px-6 gap-2"
                                 >
                                     <Play className="h-4 w-4 fill-white" /> Start Execution

@@ -9,7 +9,7 @@
 **TestQuickAI** is a full-stack SaaS platform that eliminates the need to manually write end-to-end browser tests. Instead of spending hours writing and maintaining Playwright scripts, you simply:
 
 1. Connect your GitHub repository
-2. Describe what you want to test in plain English
+2. Let AI generate test cases from your code — then tweak any of them in plain English
 3. Click **Run** — TestQuickAI does the rest
 
 The platform reads your actual source code, feeds it to Google Gemini AI, generates a resilient Playwright script, runs it in a real cloud browser via Browserbase, and saves the full results including logs and session recordings.
@@ -24,9 +24,10 @@ The platform reads your actual source code, feeds it to Google Gemini AI, genera
 | **Cloud Browser Execution** | Tests run in real Browserbase cloud browsers — no local Chromium needed |
 | **Session Recordings** | Every test run produces a recorded session you can replay |
 | **Two Execution Modes** | Generate a fresh AI script, or re-run the cached script instantly |
-| **Credit-Based Billing** | Stripe-powered — each run costs 70–100 credits based on AI token usage |
+| **Credits** | Every user starts with 1,000 credits — generating test cases costs 200, each run 70–100 based on AI token usage |
 | **GitHub Integration** | OAuth pulls live source files directly into the AI prompt |
 | **Repo-Level Config** | Set a target domain and global instructions (e.g. login steps) once per repo |
+| **Readable Failures** | Logs every page navigation and explains redirects (e.g. "this route requires sign-in") instead of a bare assertion error |
 
 ---
 
@@ -60,7 +61,6 @@ Credits deducted from your account
 | **Browser Automation** | Playwright Core + Browserbase (cloud browsers via CDP) |
 | **Database** | Neon Serverless Postgres + Drizzle ORM |
 | **Authentication** | Clerk (user auth) + GitHub OAuth (repo access) |
-| **Payments** | Stripe (credits + webhooks) |
 
 ---
 
@@ -79,9 +79,6 @@ npm install
 Create a `.env` file in the project root:
 
 ```env
-# App
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-
 # Neon Postgres — https://neon.tech
 DATABASE_URL=
 
@@ -90,11 +87,6 @@ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
 NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-
-# Stripe — https://stripe.com (Test Mode)
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
 
 # GitHub OAuth App — https://github.com/settings/developers
 GITHUB_CLIENT_ID=
@@ -121,11 +113,7 @@ npm run db:push
 npm run dev
 ```
 
-Visit **http://localhost:3000**. For Stripe webhook testing, run in a separate terminal:
-
-```bash
-stripe listen --forward-to localhost:3000/api/webhooks/stripe
-```
+Visit **http://localhost:3000**.
 
 ---
 
@@ -135,7 +123,6 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
 |---|---|
 | **Neon Postgres** | [neon.tech](https://neon.tech) → Create project → Copy connection string |
 | **Clerk** | [clerk.com](https://clerk.com) → Create app → API Keys |
-| **Stripe** | [stripe.com](https://stripe.com) → Test Mode → Developers → API Keys |
 | **GitHub OAuth** | GitHub Settings → Developer Settings → OAuth Apps → New OAuth App |
 | **Gemini** | [aistudio.google.com](https://aistudio.google.com) → Get API Key |
 | **Browserbase** | [browserbase.com](https://www.browserbase.com) → Project Settings → API Keys |
@@ -153,9 +140,10 @@ ngrok http 3000
 
 Then in TestQuickAI:
 1. Sign in → Connect GitHub
-2. Select a repo → **Project Config** → paste the ngrok URL as the target domain
-3. Create a test case — add a title, description, route, and expected result
-4. Click **Run Test** → view pass/fail status, logs, and the session recording
+2. Add a repo → **Project Config** → paste the ngrok URL as the target domain
+   (if the pages you test need a login, add the login steps to **Global Test Instructions**)
+3. Click **Generate Test Cases** — edit any test's title, route or expected result if needed
+4. Select tests → **Run Test Cases** → view pass/fail status, logs, the generated code and the session replay
 
 ---
 
@@ -164,14 +152,12 @@ Then in TestQuickAI:
 ```
 app/
   api/
-    checkout/stripe/route.ts   ← Stripe checkout session creation
     generate-test-cases/       ← Auto-generate test cases via Gemini AI
     github/                    ← GitHub OAuth callback & repo listing
     test-cases/run/route.ts    ← Main AI script generator + Playwright execution
     test-cases/settings/       ← Update test case metadata
     user-repo/                 ← Connected repo listing + settings
     users/                     ← User registration & credit management
-    webhooks/stripe/           ← Stripe payment webhooks
   workspace/                   ← Protected dashboard routes
   page.tsx                     ← Public landing page
 
@@ -194,7 +180,8 @@ db/
   index.ts                     ← Neon database client setup
 
 lib/
-  stripe.ts                    ← Stripe server configuration
+  auth.ts                      ← Resolves the signed-in Clerk user to a DB user
+  github.ts                    ← GitHub token cookies bound to the signed-in user
   utils.ts                     ← Shared utility functions (cn, etc.)
 
 proxy.ts                       ← Clerk auth middleware
@@ -207,7 +194,7 @@ proxy.ts                       ← Clerk auth middleware
 1. **Prompt Engineering** — AI output quality depends on what you put in the prompt. Injecting real source code (selectors, component structure) and encoding resilience rules (wait for elements, substring assertions) directly into the prompt was the key to generating reliable scripts.
 2. **Dynamic Code Execution** — Used JavaScript's `AsyncFunction` constructor to compile Gemini's text output into a real runnable function at runtime, with `page`, `assert`, and a custom `console` injected as sandboxed parameters.
 3. **Serverless Browser Automation** — Playwright can't install Chromium on a serverless function. Browserbase solves this with cloud browser sessions that Playwright connects to via Chrome DevTools Protocol (CDP).
-4. **Full-Stack SaaS Wiring** — Connected Clerk (auth), GitHub OAuth (repo access), Stripe + webhooks (billing), and Neon + Drizzle (database) into a single cohesive production-ready system.
+4. **Full-Stack SaaS Wiring** — Connected Clerk (auth), GitHub OAuth (repo access), a credit system, and Neon + Drizzle (database) into a single cohesive system.
 
 ---
 
@@ -223,9 +210,10 @@ proxy.ts                       ← Clerk auth middleware
 
 ## 🔒 Security Notes
 
-- `/workspace` and all `/api` routes are protected by Clerk middleware
-- GitHub tokens are stored as short-lived cookies — never in the database
-- Stripe webhooks are verified with `STRIPE_WEBHOOK_SECRET` before processing
+- `/workspace` and all `/api` routes are protected by Clerk middleware; every query is scoped to the signed-in user
+- GitHub tokens live in httpOnly cookies bound to the Clerk user that connected them — never in the database or the browser JS
+- The GitHub OAuth flow is protected with a `state` check
+- AI-generated scripts are screened for escape APIs (`process`, `require`, `eval`…), run with Node globals hidden, and secrets are redacted from logs
 - Users need ≥ 100 credits to trigger a test run
 
 ---
@@ -242,4 +230,4 @@ npm run lint         # Run ESLint
 
 ---
 
-*Built with Next.js, TypeScript, Gemini AI, Browserbase, Clerk, Stripe, and Neon Postgres.*
+*Built with Next.js, TypeScript, Gemini AI, Browserbase, Clerk, and Neon Postgres.*
