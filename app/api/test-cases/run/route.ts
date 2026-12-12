@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { Browserbase } from "@browserbasehq/sdk";
 import { getCurrentDbUser } from "@/lib/auth";
 import { getGithubToken } from "@/lib/github";
-import { generateWithFallback } from "@/lib/gemini";
+import { generateWithFallback, SCRIPT_MODEL_CHAIN } from "@/lib/gemini";
 import { PRIVATE_HOST } from "@/lib/target-url";
 import { chromium } from "playwright-core";
 
@@ -17,7 +17,12 @@ export const maxDuration = 300;
 // undefined when it runs, and scripts referencing escape hatches are rejected.
 // This is a mitigation, not a true sandbox.
 const SHADOWED_GLOBALS = ["process", "require", "module", "global", "globalThis", "fetch", "Buffer"];
-const BLOCKED_SCRIPT_PATTERN = /\b(process|require|globalThis|Buffer|eval|Function|constructor|child_process)\b|\bimport\s*\(/;
+// process and require are shadowed too, so only flag real use of them, not the English
+// words in comments or log text (e.g. "// Sign in process")
+const BLOCKED_SCRIPT_PATTERN = /\bprocess\s*(\?\.|\.(?=[A-Za-z_$])|\[)|\brequire\s*\(|\b(globalThis|Buffer|eval|Function|constructor|child_process)\b|\bimport\s*\(/;
+
+// Tunnel hosts that show a warning page unless the bypass headers are sent
+const TUNNEL_HOST = /\.(ngrok(-free)?\.(app|dev|io)|loca\.lt)$/i;
 
 const SECRET_ENV_KEYS = [
     "GEMINI_API_KEY",
@@ -54,12 +59,16 @@ function getRedirectHint(page: any, baseUrl: string, targetRoute: string | null)
     const actualPath = normalizePath(finalUrl.pathname);
     if (actualPath === expectedPath) return null;
 
-    const looksLikeAuth = actualPath === "/" || /sign-?in|log-?in|auth|sso/i.test(actualPath);
+    const onLoginPage = /sign-?in|log-?in|auth|sso/i.test(actualPath);
+    const looksLikeAuth = actualPath === "/" || onLoginPage;
     return {
-        short: `Redirected from ${expectedPath} to ${actualPath}${looksLikeAuth ? " — this route most likely requires sign-in" : ""}`,
-        log: `[SYSTEM HINT] The test targets ${expectedPath} but the browser ended up on ${actualPath}. ` + (looksLikeAuth
-            ? "This route most likely requires a signed-in user, and the cloud browser starts signed out. Add login steps or test credentials in Project Config → Global Test Instructions, or test a public route instead."
-            : "The app redirected away from the target route — check whether it needs specific state or permissions."),
+        short: `Redirected from ${expectedPath} to ${actualPath}${onLoginPage ? " — stopped on the sign-in page" : looksLikeAuth ? " — this route most likely requires sign-in" : ""}`,
+        log: `[SYSTEM HINT] The test targets ${expectedPath} but the browser ended up on ${actualPath}. ` + (onLoginPage
+            // Also reached when a script fails mid-login, so don't assume login steps are missing
+            ? "If the script was signing in, the login didn't finish — see the error above and check the credentials in Project Config → Global Test Instructions. Otherwise this route requires a signed-in user (the cloud browser starts signed out), so add login steps there."
+            : looksLikeAuth
+                ? "This route most likely requires a signed-in user, and the cloud browser starts signed out. Add login steps or test credentials in Project Config → Global Test Instructions, or test a public route instead."
+                : "The app redirected away from the target route — check whether it needs specific state or permissions."),
     };
 }
 
@@ -292,11 +301,13 @@ IMPORTANT:
 
 function assert(condition, message) {
   if (!condition) {
-    throw new Error(mesge || 'Assesartion failed');
+    throw new Error(message || 'Assertion failed');
   }
 }
 
-Rules for your code:2. Sign in first if needed, then navigate to the target route:
+Rules for your code:
+1. DO NOT import playwright, browserbase, assert, or any other modules.
+2. Sign in first if needed, then navigate to the target route:
    - If the GLOBAL or RUNTIME instructions above contain sign-in/login steps, perform them FIRST, exactly as described
      (open the login page with page.goto('${baseUrl}' + <login path>), fill the fields, submit).
      Then confirm the login succeeded before continuing, e.g. \`await page.waitForURL(url => !/login|sign-?in/i.test(url.pathname), { timeout: 15000 })\`.
@@ -305,7 +316,6 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
      \`await page.goto('${baseUrl}${testCase.targetRoute || ""}', { waitUntil: 'load', timeout: 15000 })\`
      followed by a short settle wait: \`await page.waitForTimeout(1000)\`.
    - Never print passwords or other credentials with console.log.
-1. DO NOT import playwright, browserbase, assert, or any other modules.
 
 3. Carefully analyze the Source File Context provided to find the EXACT forms, inputs, placeholders, buttons, and elements. Look for:
    - Input names, placeholder texts, or labels (e.g. \`page.getByPlaceholder('Enter your name')\` or \`page.locator('input[name="email"]')\`).
@@ -330,11 +340,25 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
 10. DO NOT include any explanation.
 11. Just return the executable code.
 12. NEVER reference process, require, globalThis, Buffer, eval, Function, constructor or dynamic import() — scripts using them are rejected.
+
+COMMON MISTAKES — scripts that do any of these fail. Check your code for each one before answering:
+- WRONG: \`await expect(locator).toBeVisible()\`. There is no \`expect\` here (this is not @playwright/test).
+  RIGHT: \`assert(await locator.first().isVisible(), 'Heading not visible')\`.
+- WRONG: \`await page.getByRole('alert').textContent()\` or \`await page.locator('h2').innerText()\`. Locators are strict: innerText, textContent, isVisible, waitFor, click and fill throw when more than one element matches. Next.js pages always contain an extra, empty role="alert" element, and most pages have several headings.
+  RIGHT: \`page.getByText('Exact message').first()\` or \`page.getByRole('heading', { name: 'Title' }).first()\`.
+- WRONG: \`page.waitForURL(url => url.includes('/dashboard'))\`. The predicate receives a URL object, not a string.
+  RIGHT: \`await page.waitForURL(url => url.pathname.includes('/dashboard'), { timeout: 15000 })\`.
+- WRONG: waiting only a few seconds for the expected result. Content that loads after sign-in or from an API can take 10+ seconds on a cold start.
+  RIGHT: \`await page.getByText('Expected text').first().waitFor({ state: 'visible', timeout: 15000 })\`.
+- WRONG: waiting for or asserting that a file input (\`input[type="file"]\`) is visible. File inputs are almost always hidden behind a styled button or drop zone, so they never become visible.
+  RIGHT: check the visible upload button or text instead (\`page.getByText('Upload').first()\`), or confirm the hidden input exists with \`(await page.locator('input[type="file"]').count()) > 0\`. Upload with setInputFiles, which works on hidden inputs.
+- WRONG: \`assert(locator)\` or \`assert(locator !== null)\`. A Locator object always exists, so this checks nothing and always passes.
+  RIGHT: \`assert(await locator.first().isVisible(), '...')\` for visible elements, or \`assert((await locator.count()) > 0, '...')\` for hidden ones.
 `;
 
             const { response, model } = await generateWithFallback({
                 contents: prompt,
-            });
+            }, SCRIPT_MODEL_CHAIN);
             scriptModel = model;
 
             const tokensUsed = response.usageMetadata?.totalTokenCount || 0;
@@ -388,9 +412,10 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
         let page: any = null;
 
         try {
-            if (BLOCKED_SCRIPT_PATTERN.test(scriptText!)) {
+            const blockedMatch = scriptText!.match(BLOCKED_SCRIPT_PATTERN);
+            if (blockedMatch) {
                 throw new Error(
-                    "Generated script references blocked APIs (process, require, eval, constructor...). Regenerate the script and try again."
+                    `Generated script uses a blocked API ("${blockedMatch[0].trim()}"). Regenerate the script and try again.`
                 );
             }
 
@@ -405,11 +430,14 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
             const context = browser.contexts()[0];
             page = context.pages()[0];
 
-            // Bypass localtunnel and ngrok warning/reminder pages
-            await page.setExtraHTTPHeaders({
-                "bypass-tunnel-reminder": "true",
-                "ngrok-skip-browser-warning": "true",
-            });
+            // Bypass localtunnel and ngrok warning/reminder pages. Only for tunnel URLs: these headers go
+            // on every request, and APIs like Firebase Auth reject CORS preflights that carry them.
+            if (TUNNEL_HOST.test(targetUrl.hostname)) {
+                await page.setExtraHTTPHeaders({
+                    "bypass-tunnel-reminder": "true",
+                    "ngrok-skip-browser-warning": "true",
+                });
+            }
 
             // 6. Listen to Browser Console Events
             page.on("console", (msg: any) => {
@@ -476,6 +504,12 @@ Rules for your code:2. Sign in first if needed, then navigate to the target rout
             // Explain redirects (usually auth) before the page is closed
             const redirectHint = page ? getRedirectHint(page, baseUrl, testCase.targetRoute) : null;
             if (redirectHint) pushLog(redirectHint.log);
+
+            // Show what was on screen, so failures like "text not found" can be diagnosed from the logs
+            if (page) {
+                const visibleText: string = await page.innerText("body", { timeout: 2000 }).catch(() => "");
+                if (visibleText.trim()) pushLog(`[PAGE TEXT] ${visibleText.replace(/\s+/g, " ").trim().slice(0, 600)}`);
+            }
 
             // Clean up session and browser if still active
             if (browser) {

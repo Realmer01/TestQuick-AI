@@ -29,6 +29,8 @@ import {
     SlidersHorizontal,
     ChevronDown,
     ChevronUp,
+    Copy,
+    Check,
 } from "lucide-react";
 import axios from "axios";
 import { UserDetailContext } from "@/context/UserDetailContext";
@@ -58,6 +60,7 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
     const [isExecuting, setIsExecuting] = useState(false);
     const [results, setResults] = useState<Record<number, RunResult>>({});
     const [selectedDetailId, setSelectedDetailId] = useState<number | null>(null);
+    const [copied, setCopied] = useState(false);
 
     const { userDetail, setUserDetail } = useContext(UserDetailContext);
 
@@ -207,6 +210,26 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
 
     const currentSelectedResult = selectedDetailId ? results[selectedDetailId] : null;
     const currentSelectedTestCase = testCases.find((tc) => tc.id === selectedDetailId);
+    const isFinished = currentSelectedResult?.status === "passed" || currentSelectedResult?.status === "failed";
+
+    // Copy the finished run's terminal output, with the test title and status for context
+    const copyLogs = async () => {
+        if (!currentSelectedResult) return;
+        const text = [
+            `Test: ${currentSelectedTestCase?.title ?? ""}`,
+            `Status: ${currentSelectedResult.status}`,
+            "",
+            ...currentSelectedResult.logs,
+            ...(currentSelectedResult.error ? ["", `Error: ${currentSelectedResult.error}`] : []),
+        ].join("\n");
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // Clipboard can be blocked by browser permissions; the text is still selectable
+        }
+    };
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -414,9 +437,23 @@ export default function TestExecutionModal({ isOpen, onClose, testCases, reposit
                                             <span className="text-xs font-semibold flex items-center gap-1.5 text-emerald-400">
                                                 <Terminal className="h-3.5 w-3.5" /> Console Terminal Output
                                             </span>
-                                            <Badge variant="secondary" className="bg-gray-800 text-gray-300 border-none text-[10px] uppercase">
-                                                {currentSelectedResult?.status || "idle"}
-                                            </Badge>
+                                            <div className="flex items-center gap-2">
+                                                {isFinished && (
+                                                    <Button
+                                                        onClick={copyLogs}
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-6 px-2 gap-1 text-[10px] font-semibold uppercase text-gray-300 hover:text-white hover:bg-gray-800"
+                                                    >
+                                                        {copied
+                                                            ? <><Check className="h-3 w-3 text-emerald-400" /> Copied</>
+                                                            : <><Copy className="h-3 w-3" /> Copy</>}
+                                                    </Button>
+                                                )}
+                                                <Badge variant="secondary" className="bg-gray-800 text-gray-300 border-none text-[10px] uppercase">
+                                                    {currentSelectedResult?.status || "idle"}
+                                                </Badge>
+                                            </div>
                                         </div>
                                         <div className="flex-1 p-3 bg-gray-950 font-mono text-[11px] text-gray-300 overflow-y-auto flex flex-col gap-1.5 select-text">
                                             {currentSelectedResult?.logs.map((log, lIdx) => (
@@ -462,6 +499,7 @@ function logLineClass(log: string) {
     if (log.startsWith("[SYSTEM ERROR]")) return "text-rose-400 font-semibold";
     if (log.startsWith("[SYSTEM]")) return "text-blue-400";
     if (log.startsWith("[NAVIGATION]")) return "text-cyan-400";
+    if (log.startsWith("[PAGE TEXT]")) return "text-gray-500 italic";
     if (log.startsWith("[BROWSER]")) return "text-purple-400";
     if (log.startsWith("[ERROR]")) return "text-rose-300";
     if (log.startsWith("[WARN]")) return "text-amber-400";

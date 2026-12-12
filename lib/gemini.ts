@@ -6,10 +6,21 @@ const ai = new GoogleGenAI({
 
 // Tried in order. The primary model regularly returns 503 "high demand", and a slow
 // success can take 100s+, so each attempt is time-boxed and we move on to the next model.
-const MODEL_CHAIN = [
+type ModelAttempt = { model: string; timeoutMs: number };
+
+const MODEL_CHAIN: ModelAttempt[] = [
     { model: "gemini-3.1-flash-lite", timeoutMs: 40_000 },
     { model: "gemini-flash-lite-latest", timeoutMs: 60_000 },
     { model: "gemini-2.5-flash", timeoutMs: 60_000 },
+];
+
+// Playwright scripts need closer instruction-following than the lite models give (they repeat
+// mistakes the prompt warns about), so scripts start with the stronger model. Kept under ~150s
+// in total so the browser run still fits in the route's 300s limit.
+export const SCRIPT_MODEL_CHAIN: ModelAttempt[] = [
+    { model: "gemini-2.5-flash", timeoutMs: 70_000 },
+    { model: "gemini-3.1-flash-lite", timeoutMs: 40_000 },
+    { model: "gemini-flash-lite-latest", timeoutMs: 40_000 },
 ];
 
 // Overloaded, rate-limited, server errors, or a retired model name — another model may work.
@@ -26,11 +37,12 @@ function shouldTryNextModel(error: any) {
 }
 
 export async function generateWithFallback(
-    params: Omit<GenerateContentParameters, "model">
+    params: Omit<GenerateContentParameters, "model">,
+    chain: ModelAttempt[] = MODEL_CHAIN
 ): Promise<{ response: GenerateContentResponse; model: string }> {
     let lastError: unknown;
 
-    for (const { model, timeoutMs } of MODEL_CHAIN) {
+    for (const { model, timeoutMs } of chain) {
         try {
             const response = await ai.models.generateContent({
                 ...params,
