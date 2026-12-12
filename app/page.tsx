@@ -411,8 +411,10 @@ const TestQuickAILanding: FC = () => {
           position: "fixed", top: 0, left: 0, right: 0, zIndex: 100,
           background: scrolled ? "rgba(247,250,244,0.88)" : "transparent",
           backdropFilter: scrolled ? "blur(18px) saturate(180%)" : "none",
-          borderBottom: scrolled ? `1px solid ${C.border}` : "none",
-          transition: "all 0.4s ease",
+          // Always a 1px border, only its colour fades. Toggling from "none" animated a thick
+          // near-black line (none = currentColor + medium width) on every scroll past the top.
+          borderBottom: `1px solid ${scrolled ? C.border : "transparent"}`,
+          transition: "background-color 0.4s ease, border-color 0.4s ease, backdrop-filter 0.4s ease",
         }}>
           <div style={{ maxWidth: 1200, margin: "0 auto", height: 60, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 2rem" }}>
             {/* Logo */}
